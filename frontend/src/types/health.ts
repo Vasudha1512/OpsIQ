@@ -33,6 +33,7 @@ export interface ReadinessChecks {
     embedding_model: string;
     chroma_collection: string;
     chroma_dir_exists: boolean;
+    indexed_chunks?: number | null;
   };
 }
 
