@@ -1,0 +1,9 @@
+module,error_code,t_code,symptom,first_read_only_check,escalation_team,material_notice
+MM,M7021,MMBE,Deficit of stock during goods movement in MIGO,Compare unrestricted stock by plant/storage location/batch in MMBE and MB52,MM Support,Educational sample material - not official SAP documentation
+MM,ME083,ME23N,Mandatory field missing when saving purchase order,Inspect highlighted line item/header field in ME23N and compare with valid PO,MM Support,Educational sample material - not official SAP documentation
+SD,VF003,VL03N,Billing document creation fails with incomplete copy data,Verify delivery PGI status in VL03N and sales order incompletion log in VA03,SD Support,Educational sample material - not official SAP documentation
+SD,VF050,VFX3,Billing document blocked from release to accounting,Open Account Determination Analysis in VF03 and inspect VKOA key combination,SD / FI Support,Educational sample material - not official SAP documentation
+FI,F5201,OB52,Posting period not open for account type and company code,Review OB52 intervals in display mode and compare MM period in MMRV if integrated,FI Controller / Basis,Educational sample material - not official SAP documentation
+FI,KI235,FS00,G/L account requires assignment to a Controlling object,Verify primary cost element field status in FS00 and confirm valid cost center with business,CO / FI Support,Educational sample material - not official SAP documentation
+INTEGRATION,IDOC51,WE02,Inbound IDoc stuck in status 51 application error,Read exact message class/number in WE02 Status Records before any reprocessing,Integration / Functional Support,Educational sample material - not official SAP documentation
+ABAP,TIME_OUT,ST22,Foreground program or job exceeded max dialog runtime,Check ST22 program name and review selection filters or SM37 job log,ABAP / BASIS Support,Educational sample material - not official SAP documentation

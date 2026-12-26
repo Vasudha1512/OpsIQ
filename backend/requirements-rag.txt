@@ -1,0 +1,9 @@
+# Phase 2 RAG & SAP Knowledge Base dependencies (NO Gemini packages here)
+# Uses ChromaDB's built-in ONNXMiniLM_L6_V2 (all-MiniLM-L6-v2, 384-dim) via ONNX Runtime.
+# Install in existing backend/venv: pip install -r requirements-rag.txt
+langchain-text-splitters>=0.3.5,<2.0
+chromadb>=0.6.0,<2.0
+onnxruntime>=1.14.1,<2.0
+tokenizers>=0.19.0,<2.0
+pypdf>=5.1.0,<7.0
+python-multipart>=0.0.18,<1.0

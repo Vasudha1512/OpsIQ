@@ -1,0 +1,182 @@
+"""Semantic retrieval with deterministic exact-match boosting for SAP identifiers."""
+
+import re
+
+from app.rag.embeddings import EmbeddingService
+from app.rag.vector_store import ChromaVectorStore, RawVectorHit, unpack_tokens
+from app.schemas.knowledge import (
+    KBSearchHit,
+    KBSearchResponse,
+    SAPModule,
+)
+from app.services.sap_parser import extract_sap_tokens
+
+ERROR_CODE_BOOST = 0.25
+MAX_ERROR_CODE_BOOST = 0.35
+TCODE_BOOST = 0.10
+MAX_TCODE_BOOST = 0.15
+DUMP_OR_IDOC_BOOST = 0.15
+
+
+def _score_exact_matches(
+    hit: RawVectorHit,
+    *,
+    query_error_codes: set[str],
+    query_t_codes: set[str],
+    query_dump_names: set[str],
+    query_idoc_statuses: set[str],
+) -> tuple[float, list[str], list[str], list[str], list[str]]:
+    """Compute transparent exact-match boost using metadata and normalized text."""
+    chunk_errors = set(unpack_tokens(hit.metadata.get("error_codes")))
+    chunk_tcodes = set(unpack_tokens(hit.metadata.get("t_codes")))
+    chunk_dumps = set(unpack_tokens(hit.metadata.get("dump_names")))
+    chunk_idocs = set(unpack_tokens(hit.metadata.get("idoc_statuses")))
+
+    upper_text = hit.text.upper()
+    compact_text = re.sub(r"[\s\-/]+", "", upper_text)
+
+    matched_errors = sorted(
+        code
+        for code in query_error_codes
+        if code in chunk_errors or code in compact_text
+    )
+    matched_tcodes = sorted(
+        code
+        for code in query_t_codes
+        if code in chunk_tcodes or re.search(rf"\b{re.escape(code)}\b", upper_text)
+    )
+    matched_dumps = sorted(
+        name for name in query_dump_names if name in chunk_dumps or name in upper_text
+    )
+    matched_idocs = sorted(
+        code
+        for code in query_idoc_statuses
+        if code in chunk_idocs or re.search(rf"\bstatus\s*{re.escape(code)}\b", upper_text)
+    )
+
+    boost = 0.0
+    if matched_errors:
+        boost += min(MAX_ERROR_CODE_BOOST, len(matched_errors) * ERROR_CODE_BOOST)
+    if matched_tcodes:
+        boost += min(MAX_TCODE_BOOST, len(matched_tcodes) * TCODE_BOOST)
+    if matched_dumps or matched_idocs:
+        boost += DUMP_OR_IDOC_BOOST
+
+    return round(boost, 4), matched_errors, matched_tcodes, matched_dumps, matched_idocs
+
+
+class KnowledgeRetriever:
+    """Retrieves ranked SAP knowledge chunks from ChromaDB."""
+
+    def __init__(
+        self,
+        *,
+        vector_store: ChromaVectorStore,
+        embedding_service: EmbeddingService,
+        default_top_k: int = 6,
+        min_relevance_score: float = 0.35,
+    ) -> None:
+        self._vector_store = vector_store
+        self._embedding_service = embedding_service
+        self._default_top_k = default_top_k
+        self._min_relevance_score = min_relevance_score
+
+    def search(
+        self,
+        query: str,
+        *,
+        module: SAPModule | None = None,
+        top_k: int | None = None,
+        include_below_threshold: bool = False,
+    ) -> KBSearchResponse:
+        """Run semantic search + exact-match SAP identifier boosting."""
+        limit = top_k or self._default_top_k
+        parsed = extract_sap_tokens(query)
+        module_filter = module.value if module else None
+
+        query_vector = self._embedding_service.embed_query(query)
+        overfetch = max(limit * 3, 12)
+
+        semantic_hits = self._vector_store.query(
+            query_embedding=query_vector,
+            top_k=overfetch,
+            module_filter=module_filter,
+        )
+
+        # Merge exact-code candidates so exact SAP error codes never drop out of top-K.
+        exact_tokens = list(
+            dict.fromkeys(parsed.error_codes + parsed.message_ids + parsed.dump_names)
+        )
+        exact_candidates = self._vector_store.find_exact_code_candidates(
+            tokens=exact_tokens,
+            module_filter=module_filter,
+        )
+
+        merged: dict[str, RawVectorHit] = {hit.chunk_id: hit for hit in semantic_hits}
+        for candidate in exact_candidates:
+            if candidate.chunk_id not in merged:
+                merged[candidate.chunk_id] = candidate
+
+        query_errors = set(parsed.error_codes)
+        query_tcodes = set(parsed.t_codes)
+        query_dumps = set(parsed.dump_names)
+        query_idocs = set(parsed.idoc_statuses)
+
+        scored_hits: list[KBSearchHit] = []
+        for raw_hit in merged.values():
+            boost, m_err, m_tc, m_dump, m_idoc = _score_exact_matches(
+                raw_hit,
+                query_error_codes=query_errors,
+                query_t_codes=query_tcodes,
+                query_dump_names=query_dumps,
+                query_idoc_statuses=query_idocs,
+            )
+            final_score = round(min(1.0, raw_hit.semantic_score + boost), 4)
+            page_raw = raw_hit.metadata.get("page_number", -1)
+            page_number = int(page_raw) if isinstance(page_raw, int) and page_raw >= 1 else None
+            section_raw = raw_hit.metadata.get("section_title") or None
+
+            scored_hits.append(
+                KBSearchHit(
+                    chunk_id=raw_hit.chunk_id,
+                    doc_id=str(raw_hit.metadata.get("doc_id", "")),
+                    title=str(raw_hit.metadata.get("title", "")),
+                    module=str(raw_hit.metadata.get("module", SAPModule.GENERAL.value)),
+                    doc_type=str(raw_hit.metadata.get("doc_type", "reference")),
+                    source_type=str(raw_hit.metadata.get("source_type", "uploaded")),
+                    is_sample_material=bool(raw_hit.metadata.get("is_sample_material", False)),
+                    chunk_index=int(raw_hit.metadata.get("chunk_index", 0)),
+                    page_number=page_number,
+                    section_title=str(section_raw) if section_raw else None,
+                    text=raw_hit.text,
+                    semantic_score=raw_hit.semantic_score,
+                    exact_match_boost=boost,
+                    final_score=final_score,
+                    matched_error_codes=m_err,
+                    matched_t_codes=m_tc,
+                    matched_dump_names=m_dump,
+                    matched_idoc_statuses=m_idoc,
+                    error_codes=unpack_tokens(raw_hit.metadata.get("error_codes")),
+                    t_codes=unpack_tokens(raw_hit.metadata.get("t_codes")),
+                )
+            )
+
+        scored_hits.sort(
+            key=lambda h: (h.final_score, h.exact_match_boost, h.semantic_score),
+            reverse=True,
+        )
+        top_hits = scored_hits[:limit]
+
+        below_threshold = not top_hits or top_hits[0].final_score < self._min_relevance_score
+        if not include_below_threshold:
+            top_hits = [hit for hit in top_hits if hit.final_score >= self._min_relevance_score]
+
+        return KBSearchResponse(
+            query=query,
+            parsed_query=parsed,
+            module_filter=module,
+            total_hits=len(top_hits),
+            min_relevance_score=self._min_relevance_score,
+            below_threshold=below_threshold,
+            hits=top_hits,
+        )

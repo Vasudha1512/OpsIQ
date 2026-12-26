@@ -1,0 +1,21 @@
+[project]
+name = "opsiq-backend"
+version = "0.1.0"
+description = "OpsIQ - AI-powered SAP Support and Troubleshooting Copilot Backend"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+addopts = "-ra --strict-markers"
+markers = [
+    "live_ai: marks tests requiring a real Gemini API key and network access",
+    "integration: marks FastAPI integration tests",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
