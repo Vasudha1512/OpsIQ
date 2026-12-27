@@ -90,7 +90,7 @@ describe('OpsIQ App Shell, Navigation & Dashboard', () => {
       expect(screen.getByText('Gemini Configured')).toBeInTheDocument();
       expect(screen.getByText('26')).toBeInTheDocument();
       expect(screen.getByText('5')).toBeInTheDocument();
-      expect(screen.getByText('Closed')).toBeInTheDocument();
+      expect(screen.getAllByText('Closed').length).toBeGreaterThanOrEqual(2);
       expect(screen.getByText('No incidents recorded yet')).toBeInTheDocument();
     });
   });

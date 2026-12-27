@@ -10,6 +10,7 @@ import {
 } from '../components/common/FeedbackStates';
 import { IncidentFormModal } from '../components/incidents/IncidentFormModal';
 import { IncidentTable } from '../components/incidents/IncidentTable';
+import { PageHeader } from '../components/layout/PageHeader';
 import { useAppRouter } from '../hooks/useRouter';
 import { SAP_MODULES, type SAPModule } from '../types/common';
 import {
@@ -60,9 +61,7 @@ export function IncidentsPage() {
         setItems(res.items);
         setTotal(res.total);
       } catch (err) {
-        if (err instanceof DOMException && err.name === 'AbortError') {
-          return;
-        }
+        if (err instanceof DOMException && err.name === 'AbortError') return;
         setError(err instanceof Error ? err.message : 'Unable to load incidents.');
       } finally {
         setLoading(false);
@@ -112,45 +111,44 @@ export function IncidentsPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900">Incidents</h1>
-          <p className="mt-0.5 text-xs text-slate-600">
-            Track SAP incidents, inspect extracted codes, update statuses, or open AI investigations.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => void load()}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
-            Refresh
-          </button>
-          <button
-            type="button"
-            onClick={() => setCreateOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#0a6ed1] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#085caf]"
-          >
-            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-            New Incident
-          </button>
-        </div>
-      </div>
+      <PageHeader
+        eyebrow="IT Service Management"
+        title="Incidents"
+        description="Track SAP incidents, filter by module and priority, inspect extracted codes, and launch grounded AI investigations."
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={() => void load()}
+              className="ops-btn-secondary px-3 py-2 text-xs"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
+              Refresh
+            </button>
+            <button
+              type="button"
+              onClick={() => setCreateOpen(true)}
+              className="ops-btn-primary px-3.5 py-2 text-xs"
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              New Incident
+            </button>
+          </>
+        }
+      />
 
-      {/* Filters */}
+      {/* Filter toolbar */}
       <form
         onSubmit={(e) => {
           e.preventDefault();
           setOffset(0);
           setAppliedSearch(search.trim());
         }}
-        className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs sm:grid-cols-2 lg:grid-cols-5"
+        className="ops-card grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-5"
       >
         <div className="relative lg:col-span-2">
           <Search
-            className="pointer-events-none absolute top-2.5 left-3 h-3.5 w-3.5 text-slate-400"
+            className="pointer-events-none absolute top-2.5 left-3 h-3.5 w-3.5 text-[#64748B]"
             aria-hidden="true"
           />
           <input
@@ -159,7 +157,7 @@ export function IncidentsPage() {
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search title, description, error code, T-code…"
             aria-label="Search incidents"
-            className="w-full rounded-lg border border-slate-300 py-1.5 pr-3 pl-8 text-xs text-slate-900 focus:border-[#0a6ed1] focus:outline-none focus:ring-2 focus:ring-[#0a6ed1]/20"
+            className="ops-input py-1.5 pr-3 pl-8 text-xs"
           />
         </div>
 
@@ -170,7 +168,7 @@ export function IncidentsPage() {
             setOffset(0);
             setStatusFilter(e.target.value as IncidentStatus | '');
           }}
-          className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-[#0a6ed1] focus:outline-none"
+          className="ops-input px-2.5 py-1.5 text-xs"
         >
           <option value="">All statuses</option>
           {INCIDENT_STATUSES.map((s) => (
@@ -187,7 +185,7 @@ export function IncidentsPage() {
             setOffset(0);
             setModuleFilter(e.target.value as SAPModule | '');
           }}
-          className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-[#0a6ed1] focus:outline-none"
+          className="ops-input px-2.5 py-1.5 text-xs"
         >
           <option value="">All modules</option>
           {SAP_MODULES.map((m) => (
@@ -205,7 +203,7 @@ export function IncidentsPage() {
               setOffset(0);
               setPriorityFilter(e.target.value as IncidentPriority | '');
             }}
-            className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-[#0a6ed1] focus:outline-none"
+            className="ops-input min-w-0 flex-1 px-2.5 py-1.5 text-xs"
           >
             <option value="">All priorities</option>
             {INCIDENT_PRIORITIES.map((p) => (
@@ -214,13 +212,22 @@ export function IncidentsPage() {
               </option>
             ))}
           </select>
-          <button
-            type="submit"
-            className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800"
-          >
+          <button type="submit" className="ops-btn-navy shrink-0 px-3 py-1.5 text-xs">
             Apply
           </button>
         </div>
+
+        {hasFilters ? (
+          <div className="flex items-center justify-end sm:col-span-2 lg:col-span-5">
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="text-[11px] font-medium text-[#2563EB] hover:underline"
+            >
+              Clear all filters
+            </button>
+          </div>
+        ) : null}
       </form>
 
       {notice ? <SuccessBanner message={notice} onDismiss={() => setNotice(null)} /> : null}
@@ -244,7 +251,7 @@ export function IncidentsPage() {
               <button
                 type="button"
                 onClick={resetFilters}
-                className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                className="ops-btn-secondary px-3.5 py-2 text-xs"
               >
                 Clear filters
               </button>
@@ -252,7 +259,7 @@ export function IncidentsPage() {
               <button
                 type="button"
                 onClick={() => setCreateOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#0a6ed1] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#085caf]"
+                className="ops-btn-primary px-3.5 py-2 text-xs"
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 New Incident
@@ -269,17 +276,17 @@ export function IncidentsPage() {
             onDelete={(inc) => setDeleteTarget(inc)}
           />
 
-          <div className="flex items-center justify-between text-xs text-slate-600">
-            <span>
-              Showing <span className="font-medium text-slate-900">{pageStart}–{pageEnd}</span> of{' '}
-              <span className="font-medium text-slate-900">{total}</span> incident(s)
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#64748B]">
+            <span className="tabular-nums">
+              Showing <span className="font-semibold text-[#172B4D]">{pageStart}–{pageEnd}</span> of{' '}
+              <span className="font-semibold text-[#172B4D]">{total}</span> incident(s)
             </span>
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 disabled={offset === 0}
                 onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}
-                className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                className="ops-btn-secondary px-2.5 py-1 text-xs"
               >
                 <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
                 Previous
@@ -288,7 +295,7 @@ export function IncidentsPage() {
                 type="button"
                 disabled={offset + PAGE_SIZE >= total}
                 onClick={() => setOffset(offset + PAGE_SIZE)}
-                className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                className="ops-btn-secondary px-2.5 py-1 text-xs"
               >
                 Next
                 <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />

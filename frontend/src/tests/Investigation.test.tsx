@@ -245,4 +245,336 @@ describe('AI Investigation Workbench', () => {
       expect(screen.queryByText(/Recommended Investigation Steps/i)).not.toBeInTheDocument();
     });
   });
+
+  it('preserves displayed messages when refresh or follow-up fails and never replaces them with loading state', async () => {
+    let failRefresh = false;
+    const delayedRefresh: { resolve?: (res: Response) => void } = {};
+    const initialHistory = {
+      incident_id: 'inc-mm-1',
+      items: [
+        { ...SUFFICIENT_RESULT.user_message, id: 'u1', content: 'Initial persisted question.' },
+        { ...SUFFICIENT_RESULT.assistant_message, id: 'a1' },
+      ],
+      total: 2,
+      limit: 100,
+      offset: 0,
+    };
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      const method = init?.method ?? 'GET';
+      if (url.endsWith('/messages') && method === 'POST') {
+        return jsonRes(
+          {
+            error: {
+              code: 'gemini_unavailable',
+              message: 'Gemini temporarily unavailable. Please retry.',
+              details: {},
+            },
+          },
+          503,
+        );
+      }
+      if (url.includes('/messages')) {
+        if (failRefresh) {
+          return new Promise<Response>((resolve) => {
+            delayedRefresh.resolve = resolve;
+          });
+        }
+        return jsonRes(initialHistory);
+      }
+      if (url.includes('/incidents/inc-mm-1')) {
+        if (failRefresh) {
+          return jsonRes(
+            { error: { code: 'database_unavailable', message: 'MongoDB hiccup', details: {} } },
+            503,
+          );
+        }
+        return jsonRes({ ...INCIDENT, message_count: 2 });
+      }
+      return jsonRes({ items: [{ ...INCIDENT, message_count: 2 }], total: 1, limit: 50, offset: 0 });
+    });
+
+    render(
+      <RouterProvider>
+        <InvestigationPage initialIncidentId="inc-mm-1" />
+      </RouterProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Initial persisted question.')).toBeInTheDocument();
+      expect(screen.getByText('Check stock levels in MMBE.')).toBeInTheDocument();
+    });
+
+    // Follow-up failure must NOT erase previously loaded messages
+    fireEvent.change(screen.getByLabelText('Follow-up Question'), {
+      target: { value: 'Try another check' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent('Gemini temporarily unavailable');
+    });
+    expect(screen.getByText('Initial persisted question.')).toBeInTheDocument();
+    expect(screen.getByText('Check stock levels in MMBE.')).toBeInTheDocument();
+
+    // Same-incident refresh loading must keep existing messages visible (not replace with spinner)
+    failRefresh = true;
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh conversation' }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Syncing conversation history/i)).toBeInTheDocument();
+    });
+    expect(screen.getByText('Initial persisted question.')).toBeInTheDocument();
+    expect(screen.getByText('Check stock levels in MMBE.')).toBeInTheDocument();
+
+    // Refresh failure must keep existing messages intact
+    delayedRefresh.resolve?.(
+      jsonRes(
+        { error: { code: 'database_unavailable', message: 'MongoDB hiccup', details: {} } },
+        503,
+      ),
+    );
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent('MongoDB hiccup');
+    });
+    expect(screen.getByText('Initial persisted question.')).toBeInTheDocument();
+    expect(screen.getByText('Check stock levels in MMBE.')).toBeInTheDocument();
+  });
+
+  it('prevents cross-incident message mixing when an in-flight analysis resolves after switching incidents', async () => {
+    const INCIDENT_B = {
+      ...INCIDENT,
+      id: 'inc-sd-2',
+      title: 'SD billing VF 003 error',
+      description: 'Account determination failed.',
+      module: 'SD',
+      error_codes: ['VF003'],
+      t_codes: ['VF01'],
+      message_count: 2,
+    };
+
+    const slowAnalyzeA: { resolve?: (res: Response) => void } = {};
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      const method = init?.method ?? 'GET';
+      if (url.includes('/incidents/inc-mm-1/analyze') && method === 'POST') {
+        return new Promise<Response>((resolve) => {
+          slowAnalyzeA.resolve = resolve;
+        });
+      }
+      if (url.includes('/incidents/inc-sd-2/messages')) {
+        return jsonRes({
+          incident_id: 'inc-sd-2',
+          items: [
+            {
+              ...SUFFICIENT_RESULT.user_message,
+              id: 'b-u1',
+              incident_id: 'inc-sd-2',
+              content: 'SD incident B message.',
+            },
+          ],
+          total: 1,
+          limit: 100,
+          offset: 0,
+        });
+      }
+      if (url.includes('/incidents/inc-mm-1/messages')) {
+        return jsonRes({ incident_id: 'inc-mm-1', items: [], total: 0, limit: 100, offset: 0 });
+      }
+      if (url.includes('/incidents/inc-sd-2')) {
+        return jsonRes(INCIDENT_B);
+      }
+      if (url.includes('/incidents/inc-mm-1')) {
+        return jsonRes(INCIDENT);
+      }
+      return jsonRes({ items: [INCIDENT, INCIDENT_B], total: 2, limit: 50, offset: 0 });
+    });
+
+    render(
+      <RouterProvider>
+        <InvestigationPage initialIncidentId="inc-mm-1" />
+      </RouterProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Run Grounded Analysis/i })).toBeEnabled();
+    });
+
+    // Start slow analysis on Incident A
+    fireEvent.click(screen.getByRole('button', { name: /Run Grounded Analysis/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/Retrieving ChromaDB sources/i)).toBeInTheDocument();
+    });
+
+    // Switch to Incident B while Incident A's analysis is still pending
+    fireEvent.change(screen.getByLabelText('Active Incident'), {
+      target: { value: 'inc-sd-2' },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('SD incident B message.')).toBeInTheDocument();
+    });
+    // Incident A's analyzing banner must not leak onto Incident B
+    expect(screen.queryByText(/Retrieving ChromaDB sources/i)).not.toBeInTheDocument();
+
+    // Now resolve stale analysis for Incident A — must NOT overwrite or append onto Incident B
+    slowAnalyzeA.resolve?.(jsonRes(SUFFICIENT_RESULT));
+    await waitFor(() => {
+      expect(screen.getByText('SD incident B message.')).toBeInTheDocument();
+    });
+    expect(screen.queryByText('Check stock levels in MMBE.')).not.toBeInTheDocument();
+    expect(screen.getAllByText(/MIGO M7 021 stock deficit/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText(/Analyze incident \(junior_guided\)/i)).not.toBeInTheDocument();
+  });
+
+  it('orders tied timestamps deterministically (user before assistant), deduplicates IDs, and loads paginated history', async () => {
+    const tiedTime = '2026-12-27T07:32:04.739Z';
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes('/messages') && url.includes('offset=2')) {
+        return jsonRes({
+          incident_id: 'inc-mm-1',
+          items: [
+            {
+              ...SUFFICIENT_RESULT.user_message,
+              id: 'u-page2',
+              content: 'Page 2 follow-up turn.',
+              created_at: '2026-12-27T07:40:00Z',
+            },
+          ],
+          total: 3,
+          limit: 100,
+          offset: 2,
+        });
+      }
+      if (url.includes('/messages')) {
+        // Deliberately return assistant BEFORE user with identical timestamp, plus a duplicate
+        return jsonRes({
+          incident_id: 'inc-mm-1',
+          items: [
+            { ...SUFFICIENT_RESULT.assistant_message, id: 'a-tied', created_at: tiedTime },
+            {
+              ...SUFFICIENT_RESULT.user_message,
+              id: 'u-tied',
+              content: 'User question tied timestamp.',
+              created_at: tiedTime,
+            },
+            {
+              ...SUFFICIENT_RESULT.user_message,
+              id: 'u-tied',
+              content: 'User question tied timestamp.',
+              created_at: tiedTime,
+            },
+          ],
+          total: 3,
+          limit: 100,
+          offset: 0,
+        });
+      }
+      if (url.includes('/incidents/inc-mm-1')) {
+        return jsonRes({ ...INCIDENT, message_count: 3 });
+      }
+      return jsonRes({ items: [{ ...INCIDENT, message_count: 3 }], total: 1, limit: 50, offset: 0 });
+    });
+
+    render(
+      <RouterProvider>
+        <InvestigationPage initialIncidentId="inc-mm-1" />
+      </RouterProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getAllByText('User question tied timestamp.')).toHaveLength(1);
+      expect(screen.getByText('Check stock levels in MMBE.')).toBeInTheDocument();
+    });
+
+    // User message must appear BEFORE assistant card despite reversed backend order on tied timestamp
+    const userEl = screen.getByText('User question tied timestamp.');
+    const assistantEl = screen.getByText('Check stock levels in MMBE.');
+    expect(
+      Boolean(userEl.compareDocumentPosition(assistantEl) & Node.DOCUMENT_POSITION_FOLLOWING),
+    ).toBe(true);
+
+    // Load remaining paginated message
+    fireEvent.click(screen.getByRole('button', { name: /Load more \(1\)/i }));
+    await waitFor(() => {
+      expect(screen.getByText('Page 2 follow-up turn.')).toBeInTheDocument();
+    });
+  });
+
+  it('collapses long response sections and summary card by default while keeping Problem Understanding and Steps visible', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes('/messages')) {
+        return jsonRes({
+          incident_id: 'inc-mm-1',
+          items: [
+            {
+              ...SUFFICIENT_RESULT.assistant_message,
+              id: 'a-collapse',
+              structured_response: {
+                ...SUFFICIENT_RESULT.assistant_message.structured_response,
+                knowledge_gaps: ['Missing warehouse storage bin screenshot.'],
+              },
+            },
+          ],
+          total: 1,
+          limit: 100,
+          offset: 0,
+        });
+      }
+      if (url.includes('/incidents/inc-mm-1')) {
+        return jsonRes({
+          ...INCIDENT,
+          message_count: 1,
+          resolution_summary: {
+            executive_summary: 'Brief summary text.',
+            root_cause_status: 'Pending MMBE check.',
+            key_findings: ['Finding A'],
+            actions_taken_or_recommended: ['Action A'],
+            next_steps: ['Next A'],
+            source_ids: ['S1'],
+          },
+        });
+      }
+      return jsonRes({ items: [INCIDENT], total: 1, limit: 50, offset: 0 });
+    });
+
+    render(
+      <RouterProvider>
+        <InvestigationPage initialIncidentId="inc-mm-1" />
+      </RouterProvider>,
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByText('M7 021 indicates deficit of stock during goods issue.'),
+      ).toBeInTheDocument();
+      // Latest turn keeps Recommended Investigation Steps open by default
+      expect(screen.getByText('Check stock levels in MMBE.')).toBeInTheDocument();
+      // Long secondary sections start collapsed
+      expect(
+        screen.queryByText('M7 021 occurs in MIGO when stock is insufficient.'),
+      ).not.toBeInTheDocument();
+      expect(screen.queryByText('Missing warehouse storage bin screenshot.')).not.toBeInTheDocument();
+      expect(screen.queryByText('Finding A')).not.toBeInTheDocument();
+    });
+
+    // Expand Confirmed Facts directly
+    fireEvent.click(screen.getByRole('button', { name: /^Confirmed Facts/i }));
+    expect(
+      screen.getByText('M7 021 occurs in MIGO when stock is insufficient.'),
+    ).toBeInTheDocument();
+
+    // Expand all opens Knowledge Gaps, Escalation Notes, Guardrail Audit
+    fireEvent.click(screen.getByRole('button', { name: 'Expand all' }));
+    expect(screen.getByText('Missing warehouse storage bin screenshot.')).toBeInTheDocument();
+    expect(screen.getByText('Attach MMBE screenshot before escalating.')).toBeInTheDocument();
+
+    // Expand compact Resolution Summary card
+    fireEvent.click(screen.getByRole('button', { name: /Grounded Resolution \/ Handoff Summary/i }));
+    expect(screen.getByText('Finding A')).toBeInTheDocument();
+  });
 });

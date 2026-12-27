@@ -82,7 +82,7 @@ export function IncidentFormModal({ open, onClose, onCreated }: IncidentFormModa
     <Modal
       open={open}
       title="Create SAP Support Incident"
-      subtitle="OpsIQ automatically parses SAP error codes, T-codes, IDoc statuses, and module hints."
+      subtitle="OpsIQ automatically extracts SAP error codes, T-codes, IDoc statuses, and module hints."
       onClose={handleClose}
       size="lg"
     >
@@ -90,8 +90,8 @@ export function IncidentFormModal({ open, onClose, onCreated }: IncidentFormModa
         {submitError ? <ErrorBanner title="Could not create incident" message={submitError} /> : null}
 
         <div>
-          <label htmlFor="inc-title" className="block text-xs font-medium text-slate-700">
-            Incident Title <span className="text-rose-600">*</span>
+          <label htmlFor="inc-title" className="block text-xs font-semibold text-[#172B4D]">
+            Incident Title <span className="text-[#DC2626]">*</span>
           </label>
           <input
             id="inc-title"
@@ -100,43 +100,43 @@ export function IncidentFormModal({ open, onClose, onCreated }: IncidentFormModa
             onChange={(e) => setTitle(e.target.value)}
             placeholder="e.g., MIGO goods issue fails with M7 021"
             maxLength={200}
-            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0a6ed1] focus:outline-none focus:ring-2 focus:ring-[#0a6ed1]/20"
+            className="ops-input mt-1.5 px-3 py-2 text-sm"
             aria-invalid={Boolean(fieldErrors.title)}
           />
           {fieldErrors.title ? (
-            <p className="mt-1 text-xs text-rose-600">{fieldErrors.title}</p>
+            <p className="mt-1 text-xs text-[#DC2626]">{fieldErrors.title}</p>
           ) : null}
         </div>
 
         <div>
-          <label htmlFor="inc-desc" className="block text-xs font-medium text-slate-700">
-            Error Message &amp; Description <span className="text-rose-600">*</span>
+          <label htmlFor="inc-desc" className="block text-xs font-semibold text-[#172B4D]">
+            Error Message &amp; Description <span className="text-[#DC2626]">*</span>
           </label>
           <textarea
             id="inc-desc"
             rows={4}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder="Paste the SAP error message, transaction context, plant/company code, and observed symptoms..."
+            placeholder="Paste the SAP error message, transaction context, plant/company code, and observed symptoms…"
             maxLength={8000}
-            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0a6ed1] focus:outline-none focus:ring-2 focus:ring-[#0a6ed1]/20"
+            className="ops-input mt-1.5 px-3 py-2 text-sm"
             aria-invalid={Boolean(fieldErrors.description)}
           />
           {fieldErrors.description ? (
-            <p className="mt-1 text-xs text-rose-600">{fieldErrors.description}</p>
+            <p className="mt-1 text-xs text-[#DC2626]">{fieldErrors.description}</p>
           ) : null}
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <label htmlFor="inc-module" className="block text-xs font-medium text-slate-700">
-              SAP Module <span className="text-slate-400">(optional — auto-inferred)</span>
+            <label htmlFor="inc-module" className="block text-xs font-semibold text-[#172B4D]">
+              SAP Module <span className="font-normal text-[#64748B]">(optional)</span>
             </label>
             <select
               id="inc-module"
               value={module}
               onChange={(e) => setModule(e.target.value as SAPModule | '')}
-              className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0a6ed1] focus:outline-none focus:ring-2 focus:ring-[#0a6ed1]/20"
+              className="ops-input mt-1.5 px-3 py-2 text-sm"
             >
               <option value="">Auto-detect from text</option>
               {SAP_MODULES.map((m) => (
@@ -148,14 +148,14 @@ export function IncidentFormModal({ open, onClose, onCreated }: IncidentFormModa
           </div>
 
           <div>
-            <label htmlFor="inc-priority" className="block text-xs font-medium text-slate-700">
+            <label htmlFor="inc-priority" className="block text-xs font-semibold text-[#172B4D]">
               Priority
             </label>
             <select
               id="inc-priority"
               value={priority}
               onChange={(e) => setPriority(e.target.value as IncidentPriority)}
-              className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0a6ed1] focus:outline-none focus:ring-2 focus:ring-[#0a6ed1]/20"
+              className="ops-input mt-1.5 px-3 py-2 text-sm"
             >
               {INCIDENT_PRIORITIES.map((p) => (
                 <option key={p} value={p}>
@@ -166,14 +166,14 @@ export function IncidentFormModal({ open, onClose, onCreated }: IncidentFormModa
           </div>
 
           <div>
-            <label htmlFor="inc-mode" className="block text-xs font-medium text-slate-700">
+            <label htmlFor="inc-mode" className="block text-xs font-semibold text-[#172B4D]">
               Default Investigation Mode
             </label>
             <select
               id="inc-mode"
               value={analystMode}
               onChange={(e) => setAnalystMode(e.target.value as AnalystMode)}
-              className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0a6ed1] focus:outline-none focus:ring-2 focus:ring-[#0a6ed1]/20"
+              className="ops-input mt-1.5 px-3 py-2 text-sm"
             >
               <option value="junior_guided">Junior Guided (educational context)</option>
               <option value="senior_concise">Senior Concise (high-signal)</option>
@@ -181,8 +181,8 @@ export function IncidentFormModal({ open, onClose, onCreated }: IncidentFormModa
           </div>
 
           <div>
-            <label htmlFor="inc-env" className="block text-xs font-medium text-slate-700">
-              Environment Label <span className="text-slate-400">(metadata only)</span>
+            <label htmlFor="inc-env" className="block text-xs font-semibold text-[#172B4D]">
+              Environment Label <span className="font-normal text-[#64748B]">(metadata)</span>
             </label>
             <input
               id="inc-env"
@@ -191,28 +191,24 @@ export function IncidentFormModal({ open, onClose, onCreated }: IncidentFormModa
               onChange={(e) => setEnvLabel(e.target.value)}
               maxLength={40}
               placeholder="DEV / QAS / PRD (non-connected)"
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-[#0a6ed1] focus:outline-none focus:ring-2 focus:ring-[#0a6ed1]/20"
+              className="ops-input mt-1.5 px-3 py-2 text-sm"
             />
             {fieldErrors.environment_label ? (
-              <p className="mt-1 text-xs text-rose-600">{fieldErrors.environment_label}</p>
+              <p className="mt-1 text-xs text-[#DC2626]">{fieldErrors.environment_label}</p>
             ) : null}
           </div>
         </div>
 
-        <div className="flex items-center justify-end gap-2.5 border-t border-slate-100 pt-4">
+        <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-[#E2E8F0] pt-4">
           <button
             type="button"
             onClick={handleClose}
             disabled={submitting}
-            className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+            className="ops-btn-secondary px-4 py-2 text-xs"
           >
             Cancel
           </button>
-          <button
-            type="submit"
-            disabled={submitting}
-            className="rounded-lg bg-[#0a6ed1] px-4 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#085caf] disabled:cursor-not-allowed disabled:opacity-60"
-          >
+          <button type="submit" disabled={submitting} className="ops-btn-primary px-4 py-2 text-xs">
             {submitting ? 'Creating…' : 'Create Incident'}
           </button>
         </div>

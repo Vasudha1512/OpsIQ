@@ -40,12 +40,20 @@ async function checkNoHorizontalOverflow(page: Page, label: string) {
   ).toBeLessThanOrEqual(overflow.clientWidth + 2);
 }
 
-test('1. Dashboard health, metrics, Closed status, navigation, back/forward, and responsive layouts', async ({
+const VIEWPORTS = [
+  { name: '1440px Desktop', width: 1440, height: 900 },
+  { name: '1280px Desktop', width: 1280, height: 800 },
+  { name: '768px Tablet', width: 768, height: 1024 },
+  { name: '390px Mobile', width: 390, height: 844 },
+  { name: '320px Narrow Mobile', width: 320, height: 568 },
+] as const;
+
+test('1. Dashboard health, metrics, Closed status, navigation, back/forward, and 5-viewport responsive checks', async ({
   page,
 }) => {
   const errors = attachErrorCollectors(page);
 
-  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
 
   // Safety disclaimer & live service health
@@ -62,29 +70,56 @@ test('1. Dashboard health, metrics, Closed status, navigation, back/forward, and
   await expect(page.locator('main')).toContainText('5');
 
   // Verify ALL 5 incident statuses appear in breakdown including Closed
-  const breakdown = page.getByText('Incident Status Breakdown').locator('..');
+  const breakdown = page.getByRole('region', { name: 'Incident Status Breakdown' }).locator('dl');
   for (const label of ['Open', 'Investigating', 'Escalated', 'Resolved', 'Closed']) {
     await expect(breakdown.getByText(label, { exact: true })).toBeVisible();
   }
 
-  // Responsive checks: Desktop, Tablet, Mobile
-  await checkNoHorizontalOverflow(page, 'Dashboard Desktop 1280x800');
+  // Responsive checks across all 5 viewports on all 4 pages
+  const routes = [
+    { name: 'Dashboard', path: '/' },
+    { name: 'Incidents', path: '/incidents' },
+    { name: 'AI Investigation', path: '/investigate' },
+    { name: 'Knowledge Base', path: '/knowledge' },
+  ];
 
-  await page.setViewportSize({ width: 768, height: 1024 });
-  await checkNoHorizontalOverflow(page, 'Dashboard Tablet 768x1024');
+  for (const route of routes) {
+    await page.goto(route.path);
+    await expect(page.locator('main')).toBeVisible();
+    for (const vp of VIEWPORTS) {
+      await page.setViewportSize({ width: vp.width, height: vp.height });
+      await checkNoHorizontalOverflow(page, `${route.name} ${vp.name}`);
+    }
+  }
 
+  // Mobile navigation drawer opens & navigates on 390px
   await page.setViewportSize({ width: 390, height: 844 });
-  await checkNoHorizontalOverflow(page, 'Dashboard Mobile 390x844');
-
-  // Navigation + browser back/forward
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await page.getByRole('button', { name: 'Incidents' }).click();
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Open navigation menu' }).click();
+  await expect(page.getByRole('button', { name: 'Incidents', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Incidents', exact: true }).click();
   await expect(page).toHaveURL(/\/incidents$/);
-  await checkNoHorizontalOverflow(page, 'Incidents Desktop');
 
-  await page.getByRole('button', { name: 'Knowledge Base' }).click();
+  // Mobile collapsible workspace & evidence panel toggles on 390px
+  await page.goto('/investigate');
+  const workspaceToggle = page.getByRole('button', { name: /Investigation Workspace/i });
+  await expect(workspaceToggle).toHaveAttribute('aria-expanded', 'false');
+  await workspaceToggle.click();
+  await expect(workspaceToggle).toHaveAttribute('aria-expanded', 'true');
+
+  const evidenceToggle = page.getByRole('button', { name: /Evidence & Citations/i });
+  await expect(evidenceToggle).toHaveAttribute('aria-expanded', 'false');
+  await evidenceToggle.click();
+  await expect(evidenceToggle).toHaveAttribute('aria-expanded', 'true');
+
+  // Desktop navigation + browser back/forward
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Incidents', exact: true }).click();
+  await expect(page).toHaveURL(/\/incidents$/);
+
+  await page.getByRole('button', { name: 'Knowledge Base', exact: true }).click();
   await expect(page).toHaveURL(/\/knowledge$/);
-  await checkNoHorizontalOverflow(page, 'Knowledge Base Desktop');
 
   await page.goBack();
   await expect(page).toHaveURL(/\/incidents$/);
@@ -218,22 +253,53 @@ test('3. Incidents CRUD, real live Gemini investigation (Junior + Senior follow-
   await expect(page.getByRole('heading', { name: /Recommended Investigation Steps/i })).toBeVisible();
   await expect(page.getByText(/Human validation required:/i)).toBeVisible();
 
-  // Click first citation chip to expand chunk excerpt
+  // Click first citation chip to highlight & expand chunk excerpt in Evidence Panel
   await page.getByRole('button', { name: '[S1]' }).first().click();
+  await expect(page.getByText(/Highlighted:\s*\[S1\]/i)).toBeVisible();
 
-  // Switch to senior_concise and send follow-up
+  // Switch to senior_concise and send follow-up (wait strictly for assistant reply)
   await page.getByRole('button', { name: /Senior Concise/i }).click();
   await page
     .getByLabel('Follow-up Question')
     .fill('I checked MMBE and unrestricted stock is zero. What should I verify next for M7 021?');
-  await page.getByRole('button', { name: 'Send' }).click();
-  await expect(page.getByText('Senior Concise').last()).toBeVisible({ timeout: 60_000 });
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(page.getByText('Follow-up response added.')).toBeVisible({ timeout: 60_000 });
 
   // Generate resolution summary
   await page.getByRole('button', { name: 'Generate Resolution Summary' }).click();
   await expect(page.getByText('Grounded Resolution / Handoff Summary')).toBeVisible({
     timeout: 60_000,
   });
+
+  // Full page reload confirms all 4 conversation turns + summary persist in MongoDB
+  await page.reload();
+  await expect(page.getByText(/4 of 4 message\(s\) persisted in MongoDB/i)).toBeVisible();
+  await expect(
+    page.getByText(
+      'I checked MMBE and unrestricted stock is zero. What should I verify next for M7 021?',
+    ),
+  ).toBeVisible();
+  await expect(page.getByText('Grounded Resolution / Handoff Summary')).toBeVisible();
+
+  // Transient 503 on conversation refresh must NOT erase already-displayed messages
+  await page.route('**/api/v1/incidents/*/messages*', async (route) => {
+    await route.fulfill({
+      status: 503,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        error: { code: 'database_unavailable', message: 'Simulated refresh outage', details: {} },
+      }),
+    });
+  });
+  await page.getByRole('button', { name: 'Refresh conversation' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Simulated refresh outage' })).toBeVisible();
+  await expect(page.getByText(/4 of 4 message\(s\) persisted in MongoDB/i)).toBeVisible();
+  await expect(
+    page.getByText(
+      'I checked MMBE and unrestricted stock is zero. What should I verify next for M7 021?',
+    ),
+  ).toBeVisible();
+  await page.unroute('**/api/v1/incidents/*/messages*');
 
   // Return to incident detail & delete disposable incident cleanly
   await page.getByRole('button', { name: 'Incidents' }).click();
@@ -244,8 +310,10 @@ test('3. Incidents CRUD, real live Gemini investigation (Junior + Senior follow-
   await expect(page.getByText(/Deleted incident/i)).toBeVisible();
 
   expect(errors.pageErrors).toEqual([]);
-  expect(errors.consoleErrors).toEqual([]);
-  expect(errors.badResponses).toEqual([]);
+  const unexpectedConsole = errors.consoleErrors.filter((m) => !m.includes('503'));
+  expect(unexpectedConsole).toEqual([]);
+  const unexpectedResponses = errors.badResponses.filter((r) => !r.startsWith('503 '));
+  expect(unexpectedResponses).toEqual([]);
 });
 
 test('4. Insufficient evidence guard (real backend) and safe provider error banner (route-simulated 503)', async ({

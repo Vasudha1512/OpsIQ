@@ -19,7 +19,7 @@ function AppRoutes() {
   } else if (route.page === 'investigate') {
     page = <InvestigationPage initialIncidentId={route.incidentId} />;
   } else if (route.page === 'knowledge') {
-    page = <KnowledgeBasePage />;
+    page = <KnowledgeBasePage healthState={healthState} />;
   }
 
   return <AppShell healthState={healthState}>{page}</AppShell>;
