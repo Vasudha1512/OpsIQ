@@ -9,13 +9,39 @@ from app.schemas.knowledge import (
     KBSearchResponse,
     SAPModule,
 )
-from app.services.sap_parser import extract_sap_tokens
+from app.services.intent_guard import evaluate_query_intent
+from app.services.sap_parser import classify_t_codes, extract_sap_tokens
 
 ERROR_CODE_BOOST = 0.25
 MAX_ERROR_CODE_BOOST = 0.35
 TCODE_BOOST = 0.10
 MAX_TCODE_BOOST = 0.15
+# Applied strictly to terse, read-only single-T-code definition/display questions
+# when a chunk contains a verified positive exact match for that T-code.
+TCODE_DEFINITION_BOOST = 0.30
 DUMP_OR_IDOC_BOOST = 0.15
+
+_TERSE_TCODE_DEF_RE = re.compile(
+    r"^\s*(?:what\s+(?:does|is)|explain|describe|"
+    r"how\s+do\s+i\s+(?:display|view|check|inspect|review|use))\b",
+    re.IGNORECASE,
+)
+
+
+def is_terse_tcode_definition_query(
+    query: str,
+    *,
+    parsed_t_codes: list[str],
+    parsed_error_codes: list[str],
+) -> bool:
+    """True only for short, unrestricted, single-T-code definition/display questions."""
+    if len(parsed_t_codes) != 1 or parsed_error_codes:
+        return False
+    if len(query.split()) > 12:
+        return False
+    if not _TERSE_TCODE_DEF_RE.search(query):
+        return False
+    return not evaluate_query_intent(query).has_restrictions
 
 
 def _score_exact_matches(
@@ -25,6 +51,7 @@ def _score_exact_matches(
     query_t_codes: set[str],
     query_dump_names: set[str],
     query_idoc_statuses: set[str],
+    is_terse_definition: bool = False,
 ) -> tuple[float, list[str], list[str], list[str], list[str]]:
     """Compute transparent exact-match boost using metadata and normalized text."""
     chunk_errors = set(unpack_tokens(hit.metadata.get("error_codes")))
@@ -35,15 +62,21 @@ def _score_exact_matches(
     upper_text = hit.text.upper()
     compact_text = re.sub(r"[\s\-/]+", "", upper_text)
 
+    chunk_active_text, chunk_excluded_only = classify_t_codes(hit.text)
+
     matched_errors = sorted(
         code
         for code in query_error_codes
         if code in chunk_errors or code in compact_text
     )
+    # Match T-codes only from positive metadata or positive/neutral text context.
+    # Never boost or report a T-code whose only appearance in the chunk is inside
+    # an explicit Out of Scope / Safety Boundary (non-read-only) exclusion clause.
     matched_tcodes = sorted(
         code
         for code in query_t_codes
-        if code in chunk_tcodes or re.search(rf"\b{re.escape(code)}\b", upper_text)
+        if (code in chunk_tcodes or code in chunk_active_text)
+        and code not in chunk_excluded_only
     )
     matched_dumps = sorted(
         name for name in query_dump_names if name in chunk_dumps or name in upper_text
@@ -58,7 +91,10 @@ def _score_exact_matches(
     if matched_errors:
         boost += min(MAX_ERROR_CODE_BOOST, len(matched_errors) * ERROR_CODE_BOOST)
     if matched_tcodes:
-        boost += min(MAX_TCODE_BOOST, len(matched_tcodes) * TCODE_BOOST)
+        if is_terse_definition:
+            boost += TCODE_DEFINITION_BOOST
+        else:
+            boost += min(MAX_TCODE_BOOST, len(matched_tcodes) * TCODE_BOOST)
     if matched_dumps or matched_idocs:
         boost += DUMP_OR_IDOC_BOOST
 
@@ -93,6 +129,11 @@ class KnowledgeRetriever:
         limit = top_k or self._default_top_k
         parsed = extract_sap_tokens(query)
         module_filter = module.value if module else None
+        is_terse_def = is_terse_tcode_definition_query(
+            query,
+            parsed_t_codes=parsed.t_codes,
+            parsed_error_codes=parsed.error_codes,
+        )
 
         query_vector = self._embedding_service.embed_query(query)
         overfetch = max(limit * 3, 12)
@@ -103,9 +144,15 @@ class KnowledgeRetriever:
             module_filter=module_filter,
         )
 
-        # Merge exact-code candidates so exact SAP error codes never drop out of top-K.
+        # Merge exact-code candidates so exact SAP error codes (and terse T-code
+        # definitions) never drop out of top-K before boosting.
         exact_tokens = list(
-            dict.fromkeys(parsed.error_codes + parsed.message_ids + parsed.dump_names)
+            dict.fromkeys(
+                parsed.error_codes
+                + parsed.message_ids
+                + parsed.dump_names
+                + (parsed.t_codes if is_terse_def else [])
+            )
         )
         exact_candidates = self._vector_store.find_exact_code_candidates(
             tokens=exact_tokens,
@@ -130,6 +177,7 @@ class KnowledgeRetriever:
                 query_t_codes=query_tcodes,
                 query_dump_names=query_dumps,
                 query_idoc_statuses=query_idocs,
+                is_terse_definition=is_terse_def,
             )
             final_score = round(min(1.0, raw_hit.semantic_score + boost), 4)
             page_raw = raw_hit.metadata.get("page_number", -1)
@@ -170,6 +218,25 @@ class KnowledgeRetriever:
         below_threshold = not top_hits or top_hits[0].final_score < self._min_relevance_score
         if not include_below_threshold:
             top_hits = [hit for hit in top_hits if hit.final_score >= self._min_relevance_score]
+            if not top_hits:
+                below_threshold = True
+
+        # Unsupported explicit error-code gate:
+        # When the query explicitly names SAP message code(s) and NONE of them have
+        # an exact match in any retained chunk, mark below_threshold=True so generic
+        # semantic similarity cannot masquerade as confirmation of an undocumented code.
+        if query_errors and not below_threshold:
+            has_any_exact_error = any(
+                bool(hit.matched_error_codes)
+                or bool(query_errors & set(hit.error_codes))
+                or any(
+                    code in re.sub(r"[\s\-/]+", "", hit.text.upper())
+                    for code in query_errors
+                )
+                for hit in top_hits
+            )
+            if not has_any_exact_error:
+                below_threshold = True
 
         return KBSearchResponse(
             query=query,

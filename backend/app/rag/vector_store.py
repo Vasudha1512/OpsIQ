@@ -98,6 +98,7 @@ class ChromaVectorStore:
 
         for chunk in chunks:
             chunk_id = f"{doc_id}::chunk_{chunk.chunk_index}"
+            resolved_module = (chunk.module or module).upper()
             ids.append(chunk_id)
             documents.append(chunk.text)
             metadatas.append(
@@ -105,7 +106,7 @@ class ChromaVectorStore:
                     "doc_id": doc_id,
                     "title": title[:250],
                     "filename": filename[:250],
-                    "module": module.upper(),
+                    "module": resolved_module,
                     "doc_type": doc_type,
                     "source_type": source_type,
                     "is_sample_material": bool(is_sample_material),

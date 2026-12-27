@@ -56,7 +56,7 @@ class Settings(BaseSettings):
     chroma_collection_name: str = "sap_knowledge_base"
     embedding_model_name: str = "all-MiniLM-L6-v2"
     rag_top_k: int = Field(default=6, ge=1, le=20)
-    rag_min_relevance_score: float = Field(default=0.35, ge=0.0, le=1.0)
+    rag_min_relevance_score: float = Field(default=0.48, ge=0.0, le=1.0)
     chunk_size: int = Field(default=900, ge=200, le=4000)
     chunk_overlap: int = Field(default=150, ge=0, le=1000)
 

@@ -62,26 +62,30 @@ KNOWN_MESSAGE_CLASSES: frozenset[str] = frozenset(
 KNOWN_T_CODES: frozenset[str] = frozenset(
     {
         # MM
-        "ME21N", "ME22N", "ME23N", "ME28", "ME29N", "ME2L", "ME2M", "ME51N", "ME52N", "ME53N",
+        "ME21N", "ME22N", "ME23N", "ME28", "ME29N", "ME2L", "ME2M", "ME38", "ME51N", "ME52N",
+        "ME53N", "ML81N",
         "MIGO", "MIRO", "MIR4", "MIR7", "MRBR", "MR8M", "MM01", "MM02", "MM03", "MM60",
         "MMBE", "MMPV", "MMRV", "MB51", "MB52", "MB5B", "MB1A", "MB1B", "MB1C", "MD04",
-        "OMS2", "OMWD", "OBYC", "OMR6", "OX18", "OMJJ",
+        "OMS2", "OMWD", "OMCQ", "OBYC", "OMR6", "OX18", "OMJJ",
         # SD
-        "VA01", "VA02", "VA03", "VA05", "VL01N", "VL02N", "VL03N", "VL06O", "VL09",
-        "VF01", "VF02", "VF03", "VF04", "VF11", "VFX3", "VKOA", "VOV8", "VOV4", "VOV6",
-        "V/06", "V/08", "VK11", "VK12", "VK13", "VKM3", "VKM4", "VTFL", "VTFA", "VTLA",
+        "VA01", "VA02", "VA03", "VA05", "VL01N", "VL02N", "VL03N", "VL06O", "VL09", "OVLK",
+        "VF01", "VF02", "VF03", "VF04", "VF11", "VFX3", "VOFA", "VKOA", "VOV8", "VOV7", "VOV4",
+        "VOV6",
+        "V/06", "V/08", "VK11", "VK12", "VK13", "VKM1", "VKM3", "VKM4", "VKM5", "VTFL", "VTFA",
+        "VTLA",
         "XD01", "XD02", "XD03", "FD32", "VD01", "VD02", "VD03",
-        # FI / CO
+        # FI / CO / FSCM Credit Management (S/4HANA FIN-FSCM-CR)
         "FB01", "FB02", "FB03", "FB08", "FB50", "FB60", "FB70", "FBRA", "FBL1N", "FBL3N",
         "FBL5N", "FAGLB03", "FAGLL03", "FS00", "FS03", "OB52", "OB41", "OBA7", "OB28",
-        "OBB8", "OBC4", "OBD4", "OB08", "OBR2", "F110", "F-02", "F-28", "F-44", "F-53",
-        "XK01", "XK02", "XK03", "BP", "KA01", "KA03", "KS01", "KS03", "KO01", "KO03",
-        "CK11N", "CK24", "OKB9", "OKKP", "KOB1", "KSB1", "S_ALR_87013611",
+        "OBB8", "OBC4", "OBD4", "OB08", "OBR2", "F110", "F-02", "F-28", "F-44", "F-53", "AFAB",
+        "XK01", "XK02", "XK03", "BP", "UKM_BP", "UKM_CASE", "UKM_MY_DCDS",
+        "KA01", "KA03", "KS01", "KS03", "KO01", "KO03",
+        "CK11N", "CK24", "OKB9", "OKC9", "OKKP", "KOB1", "KSB1", "S_ALR_87013611",
         # PP
         "CO01", "CO02", "CO03", "CO11N", "CO15", "COGI", "CS01", "CS02", "CS03",
         "CA01", "CA02", "CA03", "MD01", "MD02", "MD03", "MD61",
         # BASIS / ABAP / Integration
-        "ST22", "SM21", "SM37", "SM50", "SM51", "SM58", "SM59", "SM12", "SM13", "SM30",
+        "ST22", "SM21", "SM35", "SM37", "SM50", "SM51", "SM58", "SM59", "SM12", "SM13", "SM30",
         "SMQ1", "SMQ2", "ST01", "ST02", "ST05", "ST06", "SU01", "SU53", "PFCG", "RZ10",
         "RZ11", "SICK", "SLG1", "SOST", "SP01", "SBWP", "SPRO", "SCOT",
         "SE11", "SE16", "SE16N", "SE24", "SE37", "SE38", "SE80", "SE91", "SE93", "STMS",
@@ -126,10 +130,18 @@ _EXPLICIT_TCODE_RE = re.compile(
     r"(?:t[\-\s]?code|transaction(?:\s+code)?)\s*[:\-]?\s*([A-Z][A-Z0-9_/]{1,15})\b",
     re.IGNORECASE,
 )
-_IDOC_STATUS_RE = re.compile(
-    r"\bidoc\s+(?:status\s*)?(\d{2})\b|\bstatus\s*(51|52|53|56|60|64|68)\b",
+_IDOC_EXPLICIT_LIST_RE = re.compile(
+    r"\bidoc\s+(?:status(?:es)?\s*[:\-]?\s*)?"
+    r"((?:[`*_]*\d{2}[`*_]*)(?:\s*(?:,|&|/|\band\b)\s*[`*_]*\d{2}[`*_]*)*)(?![0-9A-Za-z])",
     re.IGNORECASE,
 )
+_IDOC_BARE_STATUS_RE = re.compile(
+    r"\bstatus(?:es)?\s*[:\-]?\s*"
+    r"((?:[`*_]*(?:51|52|53|56|60|64|68)[`*_]*)"
+    r"(?:\s*(?:,|&|/|\band\b)\s*[`*_]*(?:51|52|53|56|60|64|68)[`*_]*)*)(?![0-9A-Za-z])",
+    re.IGNORECASE,
+)
+_IDOC_NUM_TOKEN_RE = re.compile(r"(?<![0-9A-Za-z])(\d{2})(?![0-9A-Za-z])")
 _DUMP_RE = re.compile(r"\b([A-Z][A-Z0-9]*_[A-Z0-9_]{2,})\b")
 _TOKEN_RE = re.compile(r"\b([A-Z][A-Z0-9/_-]{1,15})\b")
 
@@ -168,6 +180,84 @@ _MODULE_KEYWORDS: dict[SAPModule, tuple[str, ...]] = {
         "idoc", "ale", "edi", "rfc", "trfc", "qrfc", "we02", "we05", "bd87", "sm58", "smq1", "smq2",
     ),
 }
+
+
+_BP_SAP_CONTEXT_RE = re.compile(
+    r"(?:"
+    r"\bt[\-\s]?code\b|\btransaction\b|\bbusiness\s+partner\b|"
+    r"\bbp\s+role\b|\bflcu0[01]\b|\bflvn0[01]\b|\bukm000\b|\bukm_bp\b|"
+    r"\b(?:customer|vendor|supplier|credit|company\s+code)\b.{0,45}\bbp\b|"
+    r"\bbp\b.{0,45}\b(?:customer|vendor|supplier|credit|company\s+code|role|s/4hana|xd0[123]|xk0[123]|fd32)\b"
+    r")",
+    re.IGNORECASE | re.DOTALL,
+)
+
+# Sentence/bullet-scoped exclusion cues for out-of-scope or non-read-only T-code mentions.
+_EXCLUSION_CLAUSE_RE = re.compile(
+    r"(?:"
+    r"\bout\s+of\s+scope\b|"
+    r"\boutside\s+(?:the\s+)?scope\b|"
+    r"\bremoved\s+from\b.{0,40}\bscope\b|"
+    r"\bnot\s+covered\b|"
+    r"\bnever\b.{0,25}\bread[\-\s]?only\b|"
+    r"\bnot\s+(?:a\s+)?read[\-\s]?only\b|"
+    r"\bpotentially\s+modifying\b|"
+    r"\bdo\s+not\s+use\b.{0,45}\b(?:read[\-\s]?only|investigation|triage)\b"
+    r")",
+    re.IGNORECASE,
+)
+
+_SENTENCE_SPLIT_RE = re.compile(r"(?:\n+|(?<=[.!?])\s+)")
+
+
+def _has_bp_sap_context(text: str) -> bool:
+    return bool(_BP_SAP_CONTEXT_RE.search(text))
+
+
+def _extract_t_codes_from_segment(segment: str) -> set[str]:
+    found: set[str] = set()
+    upper_seg = segment.upper()
+    for match in _TOKEN_RE.finditer(upper_seg):
+        token = match.group(1).strip(".,;:()[]{}")
+        if token in KNOWN_T_CODES:
+            if token == "BP" and not _has_bp_sap_context(segment):
+                continue
+            found.add(token)
+
+    for match in _EXPLICIT_TCODE_RE.finditer(segment):
+        candidate = match.group(1).upper()
+        if candidate in KNOWN_T_CODES or (
+            4 <= len(candidate) <= 12 and any(ch.isdigit() for ch in candidate)
+        ):
+            found.add(candidate)
+    return found
+
+
+def classify_t_codes(text: str) -> tuple[set[str], set[str]]:
+    """Split mentioned T-codes into (active_t_codes, excluded_only_t_codes).
+
+    A transaction code is placed in `excluded_only_t_codes` only when every
+    occurrence in `text` appears inside an explicit out-of-scope or
+    non-read-only exclusion statement. If it also appears in a positive context
+    elsewhere in the same text, it stays in `active_t_codes`.
+    """
+    active: set[str] = set()
+    excluded: set[str] = set()
+
+    for segment in _SENTENCE_SPLIT_RE.split(text):
+        cleaned = segment.strip()
+        if not cleaned:
+            continue
+        seg_tcodes = _extract_t_codes_from_segment(cleaned)
+        if not seg_tcodes:
+            continue
+        if _EXCLUSION_CLAUSE_RE.search(cleaned):
+            excluded.update(seg_tcodes)
+        else:
+            active.update(seg_tcodes)
+
+    excluded_only = excluded - active
+    return active, excluded_only
 
 
 def _dedupe_sorted(values: set[str]) -> list[str]:
@@ -210,26 +300,29 @@ def infer_sap_module(
 
     for tcode in t_codes or []:
         if tcode in {
-            "ME21N", "ME22N", "ME23N", "MIGO", "MIRO", "MM01", "MM02", "MM03",
-            "MMPV", "MMRV", "OBYC", "MB51", "MB52",
+            "ME21N", "ME22N", "ME23N", "ME38", "ML81N", "MIGO", "MIRO", "MM01", "MM02", "MM03",
+            "MMPV", "MMRV", "OMCQ", "OBYC", "MB51", "MB52",
         }:
             scores[SAPModule.MM] += 3
         elif tcode in {
-            "VA01", "VA02", "VA03", "VL01N", "VL02N", "VF01", "VF02", "VFX3", "VKOA", "FD32",
+            "VA01", "VA02", "VA03", "VL01N", "VL02N", "OVLK", "VF01", "VF02", "VFX3", "VOFA",
+            "VOV7", "VKOA", "FD32", "VKM1", "VKM3", "VKM4", "VKM5", "VTFA", "VTFL",
         }:
             scores[SAPModule.SD] += 3
         elif tcode in {
             "FB01", "FB03", "FB50", "FB60", "FB70", "FBL1N", "FBL3N", "FBL5N",
-            "OB52", "FS00", "OBA7",
+            "OB52", "FS00", "OBA7", "AFAB", "UKM_BP", "UKM_CASE", "UKM_MY_DCDS",
         }:
             scores[SAPModule.FI] += 3
         elif tcode in {"CO01", "CO02", "CO11N", "CO15", "COGI"}:
             scores[SAPModule.PP] += 3
+        elif tcode in {"OKB9", "OKC9", "KS01", "KS03", "KO01", "KO03", "CK11N"}:
+            scores[SAPModule.CO] += 3
         elif tcode in {"WE02", "WE05", "WE19", "WE20", "BD87", "SM58", "SMQ1", "SMQ2"}:
             scores[SAPModule.INTEGRATION] += 3
         elif tcode in {"ST22", "SE11", "SE37", "SE38", "SE80"}:
             scores[SAPModule.ABAP] += 3
-        elif tcode in {"SM21", "SM37", "SM12", "SM13", "SU53", "PFCG", "SP01"}:
+        elif tcode in {"SM21", "SM35", "SM37", "SM12", "SM13", "SU53", "PFCG", "SP01"}:
             scores[SAPModule.BASIS] += 3
 
     best_module, best_score = max(scores.items(), key=lambda item: item[1])
@@ -261,37 +354,23 @@ def extract_sap_tokens(text: str) -> ParsedSAPTokens:
             error_codes.add(canonical)
             message_ids.add(f"{msg_class} {msg_num}")
 
-    # 3. Known T-codes anywhere (uppercase token match to limit false positives)
-    upper_text = text.upper()
-    for match in _TOKEN_RE.finditer(upper_text):
-        token = match.group(1).strip(".,;:()[]{}")
-        if token in KNOWN_T_CODES:
-            # Guard short ambiguous token "BP" unless context hints SAP business partner/T-code
-            if token == "BP" and not re.search(
-                r"\b(?:t[\-\s]?code|transaction|business partner)\b", text, re.IGNORECASE
-            ):
-                continue
-            t_codes.add(token)
-
-    # 4. Explicit T-code mentions ("T-code: ZCUSTOM1", "transaction OB52")
-    for match in _EXPLICIT_TCODE_RE.finditer(text):
-        candidate = match.group(1).upper()
-        if candidate in KNOWN_T_CODES or (
-            4 <= len(candidate) <= 12 and any(ch.isdigit() for ch in candidate)
-        ):
-            t_codes.add(candidate)
+    # 3 & 4. Known and explicit T-codes with sentence-scoped exclusion handling
+    active_t_codes, _excluded_only_t_codes = classify_t_codes(text)
+    t_codes.update(active_t_codes)
 
     # 5. ST22 runtime dump names
+    upper_text = text.upper()
     for match in _DUMP_RE.finditer(upper_text):
         candidate = match.group(1)
         if candidate in KNOWN_DUMP_NAMES:
             dump_names.add(candidate)
 
-    # 6. IDoc statuses
-    for match in _IDOC_STATUS_RE.finditer(text):
-        code = match.group(1) or match.group(2)
-        if code:
-            idoc_statuses.add(code)
+    # 6. IDoc statuses (supports plain text, Markdown backticks/bold, headings, and lists)
+    for regex in (_IDOC_EXPLICIT_LIST_RE, _IDOC_BARE_STATUS_RE):
+        for match in regex.finditer(text):
+            span = match.group(1)
+            for num_match in _IDOC_NUM_TOKEN_RE.finditer(span):
+                idoc_statuses.add(num_match.group(1))
 
     sorted_errors = _dedupe_sorted(error_codes)
     sorted_msgs = _dedupe_sorted(message_ids)

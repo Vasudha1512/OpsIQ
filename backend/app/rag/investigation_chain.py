@@ -1,6 +1,7 @@
 """Grounded SAP investigation pipeline orchestrating RAG, Gemini, and guardrails."""
 
 import asyncio
+import re
 import time
 from dataclasses import dataclass
 from typing import Any
@@ -23,7 +24,48 @@ from app.schemas.incident import (
     ResolutionSummaryOutput,
 )
 from app.schemas.knowledge import ParsedSAPTokens, SAPModule
+from app.services.intent_guard import evaluate_query_intent
 from app.services.sap_parser import extract_sap_tokens
+
+_NON_SAP_TITLE_RE = re.compile(r"\b(?:non[\-\s]?sap|not\s+sap)\b", re.IGNORECASE)
+
+
+def build_retrieval_query(
+    *,
+    title: str,
+    description: str,
+    follow_up_question: str | None = None,
+) -> str:
+    """Compose retrieval query without letting unrelated titles cause semantic bleed.
+
+    Preserves useful SAP titles (containing SAP identifiers or inferred SAP module
+    context), while falling back to the incident description alone when the title is
+    generic or explicitly non-SAP.
+    """
+    if follow_up_question and follow_up_question.strip():
+        return follow_up_question.strip()[:2000]
+
+    clean_title = title.strip()
+    clean_desc = description.strip()
+    if not clean_title:
+        return clean_desc[:2000]
+    if not clean_desc:
+        return clean_title[:2000]
+
+    if _NON_SAP_TITLE_RE.search(clean_title):
+        return clean_desc[:2000]
+
+    title_tokens = extract_sap_tokens(clean_title)
+    has_sap_signal = bool(
+        title_tokens.error_codes
+        or title_tokens.t_codes
+        or title_tokens.dump_names
+        or title_tokens.idoc_statuses
+        or title_tokens.inferred_module is not None
+    )
+    if has_sap_signal or len(clean_desc) < 20:
+        return f"{clean_title}. {clean_desc}"[:2000]
+    return clean_desc[:2000]
 
 
 @dataclass(slots=True)
@@ -83,7 +125,13 @@ class InvestigationChain:
         )
 
         # 2. Retrieve actual knowledge chunks from ChromaDB (ONNX all-MiniLM-L6-v2)
-        retrieval_query = (follow_up_question or f"{title}. {description}").strip()[:2000]
+        retrieval_query = build_retrieval_query(
+            title=title,
+            description=description,
+            follow_up_question=follow_up_question,
+        )
+        turn_tokens = extract_sap_tokens(retrieval_query)
+        intent = evaluate_query_intent(retrieval_query)
         module_filter = explicit_module if explicit_module else None
         retrieval = await asyncio.to_thread(
             self._retriever.search,
@@ -95,14 +143,29 @@ class InvestigationChain:
 
         # 3. Relevance evaluation — NEVER fabricate context or call LLM without evidence
         if retrieval.below_threshold or not retrieval.hits:
+            query_codes = sorted(set(turn_tokens.error_codes))
+            if query_codes:
+                reason = (
+                    f"No indexed knowledge chunks contained exact supporting evidence for "
+                    f"explicit SAP error code(s): {', '.join(query_codes)}. "
+                    "Do not assume a meaning for unsupported codes."
+                )
+            else:
+                reason = (
+                    f"No indexed knowledge chunks met the minimum relevance threshold "
+                    f"({retrieval.min_relevance_score:.2f})."
+                )
             output = build_insufficient_evidence_output(
                 parsed_tokens=parsed_tokens,
                 module=resolved_module,
-                reason=(
-                    f"No indexed knowledge chunks met the minimum relevance threshold "
-                    f"({retrieval.min_relevance_score:.2f})."
-                ),
+                reason=reason,
             )
+            for gap in intent.knowledge_gaps:
+                if gap not in output.knowledge_gaps:
+                    output.knowledge_gaps.append(gap)
+            for warning in intent.warnings:
+                if warning not in output.escalation_notes:
+                    output.escalation_notes = f"{output.escalation_notes} {warning}".strip()
             elapsed_ms = int((time.perf_counter() - start) * 1000)
             return InvestigationPipelineResult(
                 output=output,
@@ -116,6 +179,7 @@ class InvestigationChain:
                     "model": self._gemini.model_name,
                     "latency_ms": elapsed_ms,
                     "retrieved_chunks": 0,
+                    "intent_restrictions": intent.has_restrictions,
                 },
             )
 
@@ -134,11 +198,64 @@ class InvestigationChain:
         )
         raw_output = await self._gemini.generate_structured(messages, GroundedInvestigationOutput)
 
-        # 5. Validate every citation, T-code, error code, and SAP Note mention
-        validated_output, used_sources, report = validate_grounded_output(raw_output, sources)
+        # 5. Validate every citation, T-code, error code, step safety, and SAP Note mention
+        validated_output, used_sources, report = validate_grounded_output(
+            raw_output,
+            sources,
+            query_error_codes=turn_tokens.error_codes,
+        )
 
-        if validated_output.insufficient_evidence:
+        # 5b. Per-code evidence validation: identify explicit query error codes that
+        # have NO exact match in retrieved evidence (partial match MUST stay LIMITED).
+        query_error_set = set(turn_tokens.error_codes)
+        matched_error_set: set[str] = set()
+        if query_error_set:
+            for hit in retrieval.hits:
+                matched_error_set.update(c.upper() for c in hit.matched_error_codes)
+                matched_error_set.update(c.upper() for c in hit.error_codes)
+                compact = re.sub(r"[\s\-/]+", "", hit.text.upper())
+                for qcode in query_error_set:
+                    if qcode in compact:
+                        matched_error_set.add(qcode)
+        missing_error_codes = sorted(query_error_set - matched_error_set)
+        if missing_error_codes:
+            gap_msg = (
+                f"Unsupported SAP error code(s) not found in the current knowledge base: "
+                f"{', '.join(missing_error_codes)}. Only supported evidence is presented; "
+                "do not assume a known SAP meaning for unsupported codes."
+            )
+            if gap_msg not in validated_output.knowledge_gaps:
+                validated_output.knowledge_gaps.append(gap_msg)
+
+        # Enforce deterministic capability/safety caveats regardless of LLM phrasing.
+        if intent.has_restrictions:
+            for gap in intent.knowledge_gaps:
+                if gap not in validated_output.knowledge_gaps:
+                    validated_output.knowledge_gaps.append(gap)
+            for warning in intent.warnings:
+                if warning not in validated_output.escalation_notes:
+                    validated_output.escalation_notes = (
+                        f"{validated_output.escalation_notes} {warning}".strip()
+                    )
+
+        has_supported_partial_evidence = (
+            bool(missing_error_codes)
+            and bool(used_sources)
+            and (
+                bool(validated_output.documented_facts)
+                or bool(validated_output.investigation_steps)
+            )
+        )
+        if has_supported_partial_evidence:
+            # Deterministic partial-evidence consistency: Gemini cannot override a
+            # verified partial match to either SUFFICIENT or INSUFFICIENT.
+            validated_output.insufficient_evidence = False
+            evidence_status = EvidenceStatus.LIMITED
+        elif validated_output.insufficient_evidence:
             evidence_status = EvidenceStatus.INSUFFICIENT
+        elif missing_error_codes:
+            # Never mark a partially supported multi-code query as SUFFICIENT.
+            evidence_status = EvidenceStatus.LIMITED
         elif len(used_sources) >= 2 and sources[0].final_score >= 0.65:
             evidence_status = EvidenceStatus.SUFFICIENT
         else:

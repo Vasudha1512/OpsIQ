@@ -47,9 +47,33 @@ def test_loads_csv_into_labeled_records() -> None:
     )
     loaded = load_document_bytes(csv_bytes, "errors.csv", "text/csv")
     assert loaded.file_type == "csv"
+    assert loaded.page_count is None
+    assert len(loaded.pages) == 2
     assert "Record 1" in loaded.pages[0].text
     assert "M7021" in loaded.pages[0].text
-    assert "VF003" in loaded.pages[0].text
+    assert loaded.pages[0].extra_metadata["module"] == "MM"
+    assert "Record 2" in loaded.pages[1].text
+    assert "VF003" in loaded.pages[1].text
+    assert loaded.pages[1].extra_metadata["module"] == "SD"
+
+
+def test_loads_csv_row_level_module_handles_missing_and_invalid_values() -> None:
+    csv_bytes = (
+        b"SAP_Module,identifier,symptom\n"
+        b"fi,F5 201,Posting period closed\n"
+        b"integration,IDoc Status 51,Application document not posted\n"
+        b" ,M7 022,Missing module cell\n"
+        b"INVALID_MOD,TIME_OUT,Invalid module label\n"
+    )
+    loaded = load_document_bytes(csv_bytes, "mixed.csv", "text/csv")
+    assert len(loaded.pages) == 4
+    assert loaded.pages[0].extra_metadata["module"] == "FI"
+    assert loaded.pages[0].extra_metadata["csv_headers"] == "SAP_Module, identifier, symptom"
+    assert loaded.pages[1].extra_metadata["module"] == "INTEGRATION"
+    assert "module" not in loaded.pages[2].extra_metadata
+    assert "M7 022" in loaded.pages[2].text
+    assert "module" not in loaded.pages[3].extra_metadata
+    assert "TIME_OUT" in loaded.pages[3].text
 
 
 def test_loads_json_into_structured_text() -> None:

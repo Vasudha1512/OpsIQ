@@ -9,7 +9,7 @@ import pytest
 from app.core.exceptions import AppError
 from app.rag.chunking import chunk_pages
 from app.rag.embeddings import EmbeddingService
-from app.rag.loaders import LoadedPage
+from app.rag.loaders import LoadedPage, load_document_bytes
 from app.rag.retriever import KnowledgeRetriever
 from app.rag.vector_store import ChromaVectorStore
 from app.schemas.knowledge import SAPModule
@@ -168,3 +168,64 @@ def test_chromadb_upsert_retrieve_persist_reopen_exact_match_and_delete(
     remaining, total = reopened_store.get_chunks_by_doc_id("doc-sd-1")
     assert total == 1
     assert remaining[0]["metadata"]["doc_id"] == "doc-sd-1"
+
+
+@pytest.mark.integration
+def test_csv_row_level_module_filtered_retrieval(
+    tmp_path: Path,
+    shared_embedding_service: EmbeddingService,
+) -> None:
+    csv_path = Path(__file__).resolve().parents[2] / "data" / "sample_runbooks" / (
+        "sap_error_quick_reference.csv"
+    )
+    loaded = load_document_bytes(csv_path.read_bytes(), csv_path.name, "text/csv")
+    chunk_result = chunk_pages(
+        loaded.pages,
+        chunk_size=900,
+        chunk_overlap=150,
+        document_title="SAP Error Quick Reference",
+    )
+    assert len(chunk_result.chunks) == 11
+
+    store = ChromaVectorStore(
+        persist_dir=tmp_path / "chroma_csv_test",
+        collection_name="test_csv_row_modules",
+    )
+    # Intentionally pass document-level module="MM" to prove row-level metadata overrides it.
+    store.upsert_chunks(
+        doc_id="csv-doc-1",
+        title="SAP Error Quick Reference",
+        filename=csv_path.name,
+        module="MM",
+        doc_type="reference",
+        source_type="sample_runbook",
+        is_sample_material=True,
+        tags=["quick-reference"],
+        chunks=chunk_result.chunks,
+        embeddings=shared_embedding_service.embed_documents(
+            [c.text for c in chunk_result.chunks]
+        ),
+    )
+
+    retriever = KnowledgeRetriever(
+        vector_store=store,
+        embedding_service=shared_embedding_service,
+        default_top_k=10,
+        min_relevance_score=0.0,
+    )
+
+    expected_per_module: list[tuple[SAPModule, str, int]] = [
+        (SAPModule.MM, "M7 021 goods receipt", 3),
+        (SAPModule.SD, "VF 003 billing copy control", 2),
+        (SAPModule.FI, "F5 201 posting period", 2),
+        (SAPModule.CO, "KI 235 cost object", 1),
+        (SAPModule.INTEGRATION, "IDoc status 51", 2),
+        (SAPModule.ABAP, "TIME_OUT ST22 dump", 1),
+    ]
+    for mod, query, expected_count in expected_per_module:
+        res = retriever.search(query, module=mod, include_below_threshold=True)
+        assert res.total_hits == expected_count, (
+            f"Expected {expected_count} hits for {mod.value}, got {res.total_hits}"
+        )
+        assert all(hit.module == mod.value for hit in res.hits)
+        assert all(hit.doc_id == "csv-doc-1" for hit in res.hits)

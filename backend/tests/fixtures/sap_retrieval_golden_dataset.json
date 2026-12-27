@@ -1,0 +1,1679 @@
+{
+  "dataset_version": "1.1.0",
+  "description": "OpsIQ Golden SAP Retrieval Benchmark v1.1.0 grounded strictly in the 5 corrected Phase 7.2 educational sample runbooks (95 active ChromaDB chunks). Contains 30 positive retrieval cases with explicit scenario-level expected_evidence_items and 13 non-positive cases classified by explicit expected behavior class. Retrieval-only: Gemini answerability/refusal not tested here.",
+  "kb_snapshot": {
+    "expected_kb_documents": 5,
+    "expected_active_chunks": 95,
+    "embedding_model": "all-MiniLM-L6-v2",
+    "documents": {
+      "fi_posting_period_and_gl_errors.md": "43dc222a-e42f-434d-97b5-c115281182fa",
+      "integration_idoc_and_st22_triage.md": "7d25a9a7-b6e9-4f63-a9f0-f307e079db31",
+      "mm_goods_receipt_troubleshooting.md": "7a8d35bb-87fd-4f8a-9b79-6f09688ab3e8",
+      "sap_error_quick_reference.csv": "00902774-7cfd-4af0-827f-fa5333233da6",
+      "sd_billing_account_determination.md": "f472828d-ef15-4b7a-af40-7107b4eb2753"
+    }
+  },
+  "cases": [
+    {
+      "case_id": "MM-POS-01",
+      "case_type": "positive",
+      "query_form": "exact_code",
+      "question": "M7021 in MIGO goods issue",
+      "expected_module": "MM",
+      "expected_doc_ids": [
+        "7a8d35bb-87fd-4f8a-9b79-6f09688ab3e8",
+        "00902774-7cfd-4af0-827f-fa5333233da6"
+      ],
+      "expected_sources": [
+        "mm_goods_receipt_troubleshooting.md",
+        "sap_error_quick_reference.csv"
+      ],
+      "expected_scenario_keywords": [
+        "Scenario A",
+        "M7 021",
+        "M7021"
+      ],
+      "expected_error_codes": [
+        "M7021"
+      ],
+      "expected_t_codes": [
+        "MIGO",
+        "MMBE"
+      ],
+      "sufficient_evidence": true,
+      "expected_behavior": "retrieve_relevant_evidence",
+      "why_it_matters": "Verifies compact error code M7021 + MIGO exact-match retrieval lands on Scenario A stock deficit guidance.",
+      "expected_evidence_items": [
+        {
+          "evidence_id": "MM-POS-01:mm-runbook",
+          "doc_id": "7a8d35bb-87fd-4f8a-9b79-6f09688ab3e8",
+          "source": "mm_goods_receipt_troubleshooting.md",
+          "scenario_keywords": [
+            "Scenario A",
+            "M7 021",
+            "M7021"
+          ],
+          "description": "Relevant evidence for MM-POS-01 from mm_goods_receipt_troubleshooting.md"
+        },
+        {
+          "evidence_id": "MM-POS-01:csv-ref",
+          "doc_id": "00902774-7cfd-4af0-827f-fa5333233da6",
+          "source": "sap_error_quick_reference.csv",
+          "scenario_keywords": [
+            "M7 021",
+            "M7021"
+          ],
+          "description": "Relevant evidence for MM-POS-01 from sap_error_quick_reference.csv"
+        }
+      ]
+    },
+    {
+      "case_id": "MM-POS-02",
+      "case_type": "positive",
+      "query_form": "spaced_code",
+      "question": "Error M7 021 deficit of unrestricted-use stock when reversing GR",
+      "expected_module": "MM",
+      "expected_doc_ids": [
+        "7a8d35bb-87fd-4f8a-9b79-6f09688ab3e8"
+      ],
+      "expected_sources": [
+        "mm_goods_receipt_troubleshooting.md"
+      ],
+      "expected_scenario_keywords": [
+        "Scenario A",
+        "M7 021"
+      ],
+      "expected_error_codes": [
+        "M7021"
+      ],
+      "expected_t_codes": [
+        "MIGO",
+        "MMBE",
+        "MB52"
+      ],
+      "sufficient_evidence": true,
+      "expected_behavior": "retrieve_relevant_evidence",
+      "why_it_matters": "Ensures spaced SAP message ID format retrieves Scenario A stock-type and GR cancellation checks.",
+      "expected_evidence_items": [
+        {
+          "evidence_id": "MM-POS-02:mm-runbook",
+          "doc_id": "7a8d35bb-87fd-4f8a-9b79-6f09688ab3e8",
+          "source": "mm_goods_receipt_troubleshooting.md",
+          "scenario_keywords": [
+            "Scenario A",
+            "M7 021"
+          ],
+          "description": "Relevant evidence for MM-POS-02 from mm_goods_receipt_troubleshooting.md"
+        }
+      ]
+    },
+    {
+      "case_id": "MM-POS-03",
+      "case_type": "positive",
+      "query_form": "exact_code",
+      "question": "M7022 PO ordered quantity exceeded during goods receipt",
+      "expected_module": "MM",
+      "expected_doc_ids": [
+        "7a8d35bb-87fd-4f8a-9b79-6f09688ab3e8",
+        "00902774-7cfd-4af0-827f-fa5333233da6"
+      ],
+      "expected_sources": [
+        "mm_goods_receipt_troubleshooting.md",
+        "sap_error_quick_reference.csv"
+      ],
+      "expected_scenario_keywords": [
+        "Scenario B",
+        "M7 022",
+        "M7022"
+      ],
+      "expected_error_codes": [
+        "M7022"
+      ],
+      "expected_t_codes": [
+        "ME23N",
+        "MIGO"
+      ],
+      "sufficient_evidence": true,
+      "expected_behavior": "retrieve_relevant_evidence",
+      "why_it_matters": "Verifies M7022 retrieves Scenario B overdelivery tolerance checks rather than M7021 stock deficit.",
+      "expected_evidence_items": [
+        {
+          "evidence_id": "MM-POS-03:mm-runbook",
+          "doc_id": "7a8d35bb-87fd-4f8a-9b79-6f09688ab3e8",
+          "source": "mm_goods_receipt_troubleshooting.md",
+          "scenario_keywords": [
+            "Scenario B",
+            "M7 022",
+            "M7022"
+          ],
+          "description": "Relevant evidence for MM-POS-03 from mm_goods_receipt_troubleshooting.md"
+        },
+        {
+          "evidence_id": "MM-POS-03:csv-ref",
+          "doc_id": "00902774-7cfd-4af0-827f-fa5333233da6",
+          "source": "sap_error_quick_reference.csv",
+          "scenario_keywords": [
+            "M7 022",
+            "M7022"
+          ],
+          "description": "Relevant evidence for MM-POS-03 from sap_error_quick_reference.csv"
+        }
+      ]
+    },
+    {
+      "case_id": "MM-POS-04",
+      "case_type": "positive",
+      "query_form": "junior_analyst",
+      "question": "I am trying to receive 105 units against a PO for 100 and SAP says ordered quantity exceeded. What should I check first?",
+      "expected_module": "MM",
+      "expected_doc_ids": [
+        "7a8d35bb-87fd-4f8a-9b79-6f09688ab3e8",
+        "00902774-7cfd-4af0-827f-fa5333233da6"
+      ],
+      "expected_sources": [
+        "mm_goods_receipt_troubleshooting.md",
+        "sap_error_quick_reference.csv"
+      ],
+      "expected_scenario_keywords": [
+        "Scenario B",
+        "M7 022",
+        "overdelivery"
+      ],
+      "expected_error_codes": [
+        "M7022"
+      ],
+      "expected_t_codes": [
+        "ME23N"
+      ],
+      "sufficient_evidence": true,
+      "expected_behavior": "retrieve_relevant_evidence",
+      "why_it_matters": "Tests pure natural-language semantic recall without error codes for junior analysts.",
+      "expected_evidence_items": [
+        {
+          "evidence_id": "MM-POS-04:mm-runbook",
+          "doc_id": "7a8d35bb-87fd-4f8a-9b79-6f09688ab3e8",
+          "source": "mm_goods_receipt_troubleshooting.md",
+          "scenario_keywords": [
+            "Scenario B",
+            "M7 022",
+            "overdelivery"
+          ],
+          "description": "Relevant evidence for MM-POS-04 from mm_goods_receipt_troubleshooting.md"
+        },
+        {
+          "evidence_id": "MM-POS-04:csv-ref",
+          "doc_id": "00902774-7cfd-4af0-827f-fa5333233da6",
+          "source": "sap_error_quick_reference.csv",
+          "scenario_keywords": [
+            "M7 022",
+            "overdelivery"
+          ],
+          "description": "Relevant evidence for MM-POS-04 from sap_error_quick_reference.csv"
+        }
+      ]
+    },
+    {
+      "case_id": "MM-POS-05",
+      "case_type": "positive",
+      "query_form": "exact_code",
+      "question": "ME083 mandatory field missing when saving purchase order",
+      "expected_module": "MM",
+      "expected_doc_ids": [
+        "7a8d35bb-87fd-4f8a-9b79-6f09688ab3e8",
+        "00902774-7cfd-4af0-827f-fa5333233da6"
+      ],
+      "expected_sources": [
+        "mm_goods_receipt_troubleshooting.md",
+        "sap_error_quick_reference.csv"
+      ],
+      "expected_scenario_keywords": [
+        "Scenario D",
+        "ME 083",
+        "ME083"
+      ],
+      "expected_error_codes": [
+        "ME083"
+      ],
+      "expected_t_codes": [
+        "ME23N"
+      ],
+      "sufficient_evidence": true,
+      "expected_behavior": "retrieve_relevant_evidence",
+      "why_it_matters": "Confirms ME083 dynamic required-field message pattern retrieves Scenario D.",
+      "expected_evidence_items": [
+        {
+          "evidence_id": "MM-POS-05:mm-runbook",
+          "doc_id": "7a8d35bb-87fd-4f8a-9b79-6f09688ab3e8",
+          "source": "mm_goods_receipt_troubleshooting.md",
+          "scenario_keywords": [
+            "Scenario D",
+            "ME 083",
+            "ME083"
+          ],
+          "description": "Relevant evidence for MM-POS-05 from mm_goods_receipt_troubleshooting.md"
+        },
+        {
+          "evidence_id": "MM-POS-05:csv-ref",
+          "doc_id": "00902774-7cfd-4af0-827f-fa5333233da6",
+          "source": "sap_error_quick_reference.csv",
+          "scenario_keywords": [
+            "ME 083",
+            "ME083"
+          ],
+          "description": "Relevant evidence for MM-POS-05 from sap_error_quick_reference.csv"
+        }
+      ]
+    },
+    {
+      "case_id": "MM-POS-06",
+      "case_type": "positive",
+      "query_form": "spaced_code",
+      "question": "Purchase requisition ME 083 Enter field error via BAPI_PR_CREATE",
+      "expected_module": "MM",
+      "expected_doc_ids": [
+        "7a8d35bb-87fd-4f8a-9b79-6f09688ab3e8"
+      ],
+      "expected_sources": [
+        "mm_goods_receipt_troubleshooting.md"
+      ],
+      "expected_scenario_keywords": [
+        "Scenario D",
+        "ME 083"
+      ],
+      "expected_error_codes": [
+        "ME083"
+      ],
+      "expected_t_codes": [
+        "ME53N",
+        "ME23N"
+      ],
+      "sufficient_evidence": true,
+      "expected_behavior": "retrieve_relevant_evidence",
+      "why_it_matters": "Ensures PR/BAPI context expanded in Phase 7.2 is retrieved for ME 083.",
+      "expected_evidence_items": [
+        {
+          "evidence_id": "MM-POS-06:mm-runbook",
+          "doc_id": "7a8d35bb-87fd-4f8a-9b79-6f09688ab3e8",
+          "source": "mm_goods_receipt_troubleshooting.md",
+          "scenario_keywords": [
+            "Scenario D",
+            "ME 083"
+          ],
+          "description": "Relevant evidence for MM-POS-06 from mm_goods_receipt_troubleshooting.md"
+        }
+      ]
+    },
+    {
+      "case_id": "MM-POS-07",
+      "case_type": "positive",
+      "query_form": "natural_language",
+      "question": "How do I check if the Materials Management posting period is closed in MMRV?",
+      "expected_module": "MM",
+      "expected_doc_ids": [
+        "7a8d35bb-87fd-4f8a-9b79-6f09688ab3e8"
+      ],
+      "expected_sources": [
+        "mm_goods_receipt_troubleshooting.md"
+      ],
+      "expected_scenario_keywords": [
+        "Scenario C",
+        "MMRV"
+      ],
+      "expected_error_codes": [],
+      "expected_t_codes": [
+        "MMRV"
+      ],
+      "sufficient_evidence": true,
+      "expected_behavior": "retrieve_relevant_evidence",
+      "why_it_matters": "Verifies MM posting period check retrieves Scenario C separately from FI OB52-only guidance.",
+      "expected_evidence_items": [
+        {
+          "evidence_id": "MM-POS-07:mm-runbook",
+          "doc_id": "7a8d35bb-87fd-4f8a-9b79-6f09688ab3e8",
+          "source": "mm_goods_receipt_troubleshooting.md",
+          "scenario_keywords": [
+            "Scenario C",
+            "MMRV"
+          ],
+          "description": "Relevant evidence for MM-POS-07 from mm_goods_receipt_troubleshooting.md"
+        }
+      ]
+    },
+    {
+      "case_id": "FI-POS-01",
+      "case_type": "positive",
+      "query_form": "exact_code",
+      "question": "F5102 customer not defined in company code",
+      "expected_module": "FI",
+      "expected_doc_ids": [
+        "43dc222a-e42f-434d-97b5-c115281182fa",
+        "00902774-7cfd-4af0-827f-fa5333233da6"
+      ],
+      "expected_sources": [
+        "fi_posting_period_and_gl_errors.md",
+        "sap_error_quick_reference.csv"
+      ],
+      "expected_scenario_keywords": [
+        "Scenario B",
+        "F5 102",
+        "F5102"
+      ],
+      "expected_error_codes": [
+        "F5102"
+      ],
+      "expected_t_codes": [
+        "XD03",
+        "BP"
+      ],
+      "sufficient_evidence": true,
+      "expected_behavior": "retrieve_relevant_evidence",
+      "why_it_matters": "Validates Phase 7.2 correction of F5 102 to customer-not-defined-in-company-code.",
+      "expected_evidence_items": [
+        {
+          "evidence_id": "FI-POS-01:fi-runbook",
+          "doc_id": "43dc222a-e42f-434d-97b5-c115281182fa",
+          "source": "fi_posting_period_and_gl_errors.md",
+          "scenario_keywords": [
+            "Scenario B",
+            "F5 102",
+            "F5102"
+          ],
+          "description": "Relevant evidence for FI-POS-01 from fi_posting_period_and_gl_errors.md"
+        },
+        {
+          "evidence_id": "FI-POS-01:csv-ref",
+          "doc_id": "00902774-7cfd-4af0-827f-fa5333233da6",
+          "source": "sap_error_quick_reference.csv",
+          "scenario_keywords": [
+            "F5 102",
+            "F5102"
+          ],
+          "description": "Relevant evidence for FI-POS-01 from sap_error_quick_reference.csv"
+        }
+      ]
+    },
+    {
+      "case_id": "FI-POS-02",
+      "case_type": "positive",
+      "query_form": "spaced_code",
+      "question": "Error F5 102 when releasing billing document to FI for a new customer",
+      "expected_module": "FI",
+      "expected_doc_ids": [
+        "43dc222a-e42f-434d-97b5-c115281182fa"
+      ],
+      "expected_sources": [
+        "fi_posting_period_and_gl_errors.md"
+      ],
+      "expected_scenario_keywords": [
+        "Scenario B",
+        "F5 102"
+      ],
+      "expected_error_codes": [
+        "F5102"
+      ],
+      "expected_t_codes": [
+        "XD03",
+        "BP"
+      ],
+      "sufficient_evidence": true,
+      "expected_behavior": "retrieve_relevant_evidence",
+      "why_it_matters": "Checks spaced F5 102 retrieval in an integrated SD-to-FI scenario.",
+      "expected_evidence_items": [
+        {
+          "evidence_id": "FI-POS-02:fi-runbook",
+          "doc_id": "43dc222a-e42f-434d-97b5-c115281182fa",
+          "source": "fi_posting_period_and_gl_errors.md",
+          "scenario_keywords": [
+            "Scenario B",
+            "F5 102"
+          ],
+          "description": "Relevant evidence for FI-POS-02 from fi_posting_period_and_gl_errors.md"
+        }
+      ]
+    },
+    {
+      "case_id": "FI-POS-03",
+      "case_type": "positive",
+      "query_form": "exact_code",
+      "question": "F5201 posting period not open OB52",
+      "expected_module": "FI",
+      "expected_doc_ids": [
+        "43dc222a-e42f-434d-97b5-c115281182fa",
+        "00902774-7cfd-4af0-827f-fa5333233da6"
+      ],
+      "expected_sources": [
+        "fi_posting_period_and_gl_errors.md",
+        "sap_error_quick_reference.csv"
+      ],
+      "expected_scenario_keywords": [
+        "Scenario A",
+        "F5 201",
+        "F5201"
+      ],
+      "expected_error_codes": [
+        "F5201"
+      ],
+      "expected_t_codes": [
+        "OB52"
+      ],
+      "sufficient_evidence": true,
+      "expected_behavior": "retrieve_relevant_evidence",
+      "why_it_matters": "Core FI month-end posting period retrieval test.",
+      "expected_evidence_items": [
+        {
+          "evidence_id": "FI-POS-03:fi-runbook",
+          "doc_id": "43dc222a-e42f-434d-97b5-c115281182fa",
+          "source": "fi_posting_period_and_gl_errors.md",
+          "scenario_keywords": [
+            "Scenario A",
+            "F5 201",
+            "F5201"
+          ],
+          "description": "Relevant evidence for FI-POS-03 from fi_posting_period_and_gl_errors.md"
+        },
+        {
+          "evidence_id": "FI-POS-03:csv-ref",
+          "doc_id": "00902774-7cfd-4af0-827f-fa5333233da6",
+          "source": "sap_error_quick_reference.csv",
+          "scenario_keywords": [
+            "F5 201",
+            "F5201"
+          ],
+          "description": "Relevant evidence for FI-POS-03 from sap_error_quick_reference.csv"
+        }
+      ]
+    },
+    {
+      "case_id": "FI-POS-04",
+      "case_type": "positive",
+      "query_form": "junior_analyst",
+      "question": "Month-end close blocked because accounting says the fiscal period is closed for our company code. Where do I check?",
+      "expected_module": "FI",
+      "expected_doc_ids": [
+        "43dc222a-e42f-434d-97b5-c115281182fa"
+      ],
+      "expected_sources": [
+        "fi_posting_period_and_gl_errors.md"
+      ],
+      "expected_scenario_keywords": [
+        "Scenario A",
+        "OB52",
+        "F5 201"
+      ],
+      "expected_error_codes": [
+        "F5201"
+      ],
+      "expected_t_codes": [
+        "OB52"
+      ],
+      "sufficient_evidence": true,
+      "expected_behavior": "retrieve_relevant_evidence",
+      "why_it_matters": "Tests semantic recall for closed FI period without providing F5 201 or OB52.",
+      "expected_evidence_items": [
+        {
+          "evidence_id": "FI-POS-04:fi-runbook",
+          "doc_id": "43dc222a-e42f-434d-97b5-c115281182fa",
+          "source": "fi_posting_period_and_gl_errors.md",
+          "scenario_keywords": [
+            "Scenario A",
+            "OB52",
+            "F5 201"
+          ],
+          "description": "Relevant evidence for FI-POS-04 from fi_posting_period_and_gl_errors.md"
+        }
+      ]
+    },
+    {
+      "case_id": "FI-POS-05",
+      "case_type": "positive",
+      "query_form": "disambiguation",
+      "question": "What is the difference between message FB 008 and transaction code FB08?",
+      "expected_module": "FI",
+      "expected_doc_ids": [
+        "43dc222a-e42f-434d-97b5-c115281182fa"
+      ],
+      "expected_sources": [
+        "fi_posting_period_and_gl_errors.md"
+      ],
+      "expected_scenario_keywords": [
+        "FB 008",
+        "FB08",
+        "Batch Input"
+      ],
+      "expected_error_codes": [
+        "FB008"
+      ],
+      "expected_t_codes": [
+        "FB08",
+        "SM35"
+      ],
+      "sufficient_evidence": true,
+      "expected_behavior": "retrieve_relevant_evidence",
+      "why_it_matters": "Ensures Phase 7.2 disambiguation note separates Batch Input status FB 008 from reversal T-code FB08.",
+      "expected_evidence_items": [
+        {
+          "evidence_id": "FI-POS-05:fi-runbook",
+          "doc_id": "43dc222a-e42f-434d-97b5-c115281182fa",
+          "source": "fi_posting_period_and_gl_errors.md",
+          "scenario_keywords": [
+            "FB 008",
+            "FB08",
+            "Batch Input"
+          ],
+          "description": "Relevant evidence for FI-POS-05 from fi_posting_period_and_gl_errors.md"
+        }
+      ]
+    },
+    {
+      "case_id": "FI-POS-06",
+      "case_type": "positive",
+      "query_form": "release_comparison",
+      "question": "ECC XD03 vs S/4HANA BP role FLCU00 for checking customer company code master data",
+      "expected_module": "FI",
+      "expected_doc_ids": [
+        "43dc222a-e42f-434d-97b5-c115281182fa",
+        "00902774-7cfd-4af0-827f-fa5333233da6"
+      ],
+      "expected_sources": [
+        "fi_posting_period_and_gl_errors.md",
+        "sap_error_quick_reference.csv"
+      ],
+      "expected_scenario_keywords": [
+        "XD03",
+        "FLCU00",
+        "S/4HANA"
+      ],
+      "expected_error_codes": [
+        "F5102"
+      ],
+      "expected_t_codes": [
+        "XD03",
+        "BP"
+      ],
+      "sufficient_evidence": true,
+      "expected_behavior": "retrieve_relevant_evidence",
+      "why_it_matters": "Verifies ECC vs S/4HANA master-data transaction differences preserve release scope caveats.",
+      "expected_evidence_items": [
+        {
+          "evidence_id": "FI-POS-06:fi-runbook",
+          "doc_id": "43dc222a-e42f-434d-97b5-c115281182fa",
+          "source": "fi_posting_period_and_gl_errors.md",
+          "scenario_keywords": [
+            "XD03",
+            "FLCU00",
+            "S/4HANA"
+          ],
+          "description": "Relevant evidence for FI-POS-06 from fi_posting_period_and_gl_errors.md"
+        },
+        {
+          "evidence_id": "FI-POS-06:csv-ref",
+          "doc_id": "00902774-7cfd-4af0-827f-fa5333233da6",
+          "source": "sap_error_quick_reference.csv",
+          "scenario_keywords": [
+            "XD03",
+            "FLCU00",
+            "S/4HANA"
+          ],
+          "description": "Relevant evidence for FI-POS-06 from sap_error_quick_reference.csv"
+        }
+      ]
+    },
+    {
+      "case_id": "CO-POS-01",
+      "case_type": "positive",
+      "query_form": "exact_code",
+      "question": "KI235 requires an assignment to a CO object",
+      "expected_module": "CO",
+      "expected_doc_ids": [
+        "43dc222a-e42f-434d-97b5-c115281182fa",
+        "00902774-7cfd-4af0-827f-fa5333233da6"
+      ],
+      "expected_sources": [
+        "fi_posting_period_and_gl_errors.md",
+        "sap_error_quick_reference.csv"
+      ],
+      "expected_scenario_keywords": [
+        "Scenario C",
+        "KI 235",
+        "KI235"
+      ],
+      "expected_error_codes": [
+        "KI235"
+      ],
+      "expected_t_codes": [
+        "FS00",
+        "OKB9"
+      ],
+      "sufficient_evidence": true,
+      "expected_behavior": "retrieve_relevant_evidence",
+      "why_it_matters": "Tests exact CO cost-object error retrieval (KI 235). Accepts both CO (CSV Record 8, per-row module=CO, ranked #1) and FI (FI runbook Scenario C host doc).",
+      "expected_modules": [
+        "CO",
+        "FI"
+      ],
+      "expected_evidence_items": [
+        {
+          "evidence_id": "CO-POS-01:fi-runbook",
+          "doc_id": "43dc222a-e42f-434d-97b5-c115281182fa",
+          "source": "fi_posting_period_and_gl_errors.md",
+          "scenario_keywords": [
+            "Scenario C",
+            "KI 235",
+            "KI235"
+          ],
+          "description": "Relevant evidence for CO-POS-01 from fi_posting_period_and_gl_errors.md"
+        },
+        {
+          "evidence_id": "CO-POS-01:csv-ref",
+          "doc_id": "00902774-7cfd-4af0-827f-fa5333233da6",
+          "source": "sap_error_quick_reference.csv",
+          "scenario_keywords": [
+            "KI 235",
+            "KI235"
+          ],
+          "description": "Relevant evidence for CO-POS-01 from sap_error_quick_reference.csv"
+        }
+      ]
+    },
+    {
+      "case_id": "CO-POS-02",
+      "case_type": "positive",
+      "query_form": "natural_language",
+      "question": "Where do I check default cost center assignment OKB9 and G/L field status FS00 for a cost element?",
+      "expected_module": "FI",
+      "expected_doc_ids": [
+        "43dc222a-e42f-434d-97b5-c115281182fa",
+        "00902774-7cfd-4af0-827f-fa5333233da6"
+      ],
+      "expected_sources": [
+        "fi_posting_period_and_gl_errors.md",
+        "sap_error_quick_reference.csv"
+      ],
+      "expected_scenario_keywords": [
+        "Scenario C",
+        "OKB9",
+        "FS00"
+      ],
+      "expected_error_codes": [
+        "KI235"
+      ],
+      "expected_t_codes": [
+        "OKB9",
+        "FS00"
+      ],
+      "sufficient_evidence": true,
+      "expected_behavior": "retrieve_relevant_evidence",
+      "why_it_matters": "Verifies natural-language CO investigation T-code retrieval.",
+      "expected_evidence_items": [
+        {
+          "evidence_id": "CO-POS-02:fi-runbook",
+          "doc_id": "43dc222a-e42f-434d-97b5-c115281182fa",
+          "source": "fi_posting_period_and_gl_errors.md",
+          "scenario_keywords": [
+            "Scenario C",
+            "OKB9",
+            "FS00"
+          ],
+          "description": "Relevant evidence for CO-POS-02 from fi_posting_period_and_gl_errors.md"
+        },
+        {
+          "evidence_id": "CO-POS-02:csv-ref",
+          "doc_id": "00902774-7cfd-4af0-827f-fa5333233da6",
+          "source": "sap_error_quick_reference.csv",
+          "scenario_keywords": [
+            "OKB9",
+            "FS00"
+          ],
+          "description": "Relevant evidence for CO-POS-02 from sap_error_quick_reference.csv"
+        }
+      ]
+    },
+    {
+      "case_id": "CO-POS-03",
+      "case_type": "positive",
+      "query_form": "module_filtered_csv",
+      "question": "CO cost-relevant G/L account requires assignment to a CO object",
+      "expected_module": "CO",
+      "module_filter": "CO",
+      "expected_doc_ids": [
+        "00902774-7cfd-4af0-827f-fa5333233da6"
+      ],
+      "expected_sources": [
+        "sap_error_quick_reference.csv"
+      ],
+      "expected_scenario_keywords": [
+        "KI 235",
+        "CO object"
+      ],
+      "expected_error_codes": [
+        "KI235"
+      ],
+      "expected_t_codes": [
+        "FS00",
+        "OKB9"
+      ],
+      "sufficient_evidence": true,
+      "expected_behavior": "retrieve_relevant_evidence",
+      "why_it_matters": "Exercises Phase 7.3 per-row CSV module=CO filtering end-to-end.",
+      "expected_evidence_items": [
+        {
+          "evidence_id": "CO-POS-03:csv-ref",
+          "doc_id": "00902774-7cfd-4af0-827f-fa5333233da6",
+          "source": "sap_error_quick_reference.csv",
+          "scenario_keywords": [
+            "KI 235",
+            "CO object"
+          ],
+          "description": "Relevant evidence for CO-POS-03 from sap_error_quick_reference.csv"
+        }
+      ]
+    },
+    {
+      "case_id": "SD-POS-01",
+      "case_type": "positive",
+      "query_form": "exact_code",
+      "question": "VF003 item category cannot be invoiced with billing type",
+      "expected_module": "SD",
+      "expected_doc_ids": [
+        "f472828d-ef15-4b7a-af40-7107b4eb2753",
+        "00902774-7cfd-4af0-827f-fa5333233da6"
+      ],
+      "expected_sources": [
+        "sd_billing_account_determination.md",
+        "sap_error_quick_reference.csv"
+      ],
+      "expected_scenario_keywords": [
+        "Scenario B",
+        "VF 003",
+        "VTFA",
+        "VTFL"
+      ],
+      "expected_error_codes": [
+        "VF003"
+      ],
+      "expected_t_codes": [
+        "VTFA",
+        "VTFL"
+      ],
+      "sufficient_evidence": true,
+      "expected_behavior": "retrieve_relevant_evidence",
+      "why_it_matters": "Verifies corrected VF 003 meaning with verified VTFA/VTFL copy control mapping.",
+      "expected_evidence_items": [
+        {
+          "evidence_id": "SD-POS-01:sd-runbook",
+          "doc_id": "f472828d-ef15-4b7a-af40-7107b4eb2753",
+          "source": "sd_billing_account_determination.md",
+          "scenario_keywords": [
+            "Scenario B",
+            "VF 003",
+            "VTFA",
+            "VTFL"
+          ],
+          "description": "Relevant evidence for SD-POS-01 from sd_billing_account_determination.md"
+        },
+        {
+          "evidence_id": "SD-POS-01:csv-ref",
+          "doc_id": "00902774-7cfd-4af0-827f-fa5333233da6",
+          "source": "sap_error_quick_reference.csv",
+          "scenario_keywords": [
+            "VF 003",
+            "VTFA",
+            "VTFL"
+          ],
+          "description": "Relevant evidence for SD-POS-01 from sap_error_quick_reference.csv"
+        }
+      ]
+    },
+    {
+      "case_id": "SD-POS-02",
+      "case_type": "positive",
+      "query_form": "spaced_code",
+      "question": "Should I check VTFA or VTFL copy control for VF 003 order-related vs delivery-related billing?",
+      "expected_module": "SD",
+      "expected_doc_ids": [
+        "f472828d-ef15-4b7a-af40-7107b4eb2753"
+      ],
+      "expected_sources": [
+        "sd_billing_account_determination.md"
+      ],
+      "expected_scenario_keywords": [
+        "Scenario B",
+        "VTFA",
+        "VTFL"
+      ],
+      "expected_error_codes": [
+        "VF003"
+      ],
+      "expected_t_codes": [
+        "VTFA",
+        "VTFL",
+        "VOV7"
+      ],
+      "sufficient_evidence": true,
+      "expected_behavior": "retrieve_relevant_evidence",
+      "why_it_matters": "Tests that verified copy-control direction (Sales->Billing vs Delivery->Billing) is returned accurately.",
+      "expected_evidence_items": [
+        {
+          "evidence_id": "SD-POS-02:sd-runbook",
+          "doc_id": "f472828d-ef15-4b7a-af40-7107b4eb2753",
+          "source": "sd_billing_account_determination.md",
+          "scenario_keywords": [
+            "Scenario B",
+            "VTFA",
+            "VTFL"
+          ],
+          "description": "Relevant evidence for SD-POS-02 from sd_billing_account_determination.md"
+        }
+      ]
+    },
+    {
+      "case_id": "SD-POS-03",
+      "case_type": "positive",
+      "query_form": "exact_code",
+      "question": "VF050 billing document saved no accounting document generated VFX3",
+      "expected_module": "SD",
+      "expected_doc_ids": [
+        "f472828d-ef15-4b7a-af40-7107b4eb2753",
+        "00902774-7cfd-4af0-827f-fa5333233da6"
+      ],
+      "expected_sources": [
+        "sd_billing_account_determination.md",
+        "sap_error_quick_reference.csv"
+      ],
+      "expected_scenario_keywords": [
+        "Scenario A",
+        "VF 050",
+        "VFX3"
+      ],
+      "expected_error_codes": [
+        "VF050"
+      ],
+      "expected_t_codes": [
+        "VFX3",
+        "VKOA",
+        "VOFA"
+      ],
+      "sufficient_evidence": true,
+      "expected_behavior": "retrieve_relevant_evidence",
+      "why_it_matters": "Core SD-to-FI billing release retrieval test.",
+      "expected_evidence_items": [
+        {
+          "evidence_id": "SD-POS-03:sd-runbook",
+          "doc_id": "f472828d-ef15-4b7a-af40-7107b4eb2753",
+          "source": "sd_billing_account_determination.md",
+          "scenario_keywords": [
+            "Scenario A",
+            "VF 050",
+            "VFX3"
+          ],
+          "description": "Relevant evidence for SD-POS-03 from sd_billing_account_determination.md"
+        },
+        {
+          "evidence_id": "SD-POS-03:csv-ref",
+          "doc_id": "00902774-7cfd-4af0-827f-fa5333233da6",
+          "source": "sap_error_quick_reference.csv",
+          "scenario_keywords": [
+            "VF 050",
+            "VFX3"
+          ],
+          "description": "Relevant evidence for SD-POS-03 from sap_error_quick_reference.csv"
+        }
+      ]
+    },
+    {
+      "case_id": "SD-POS-04",
+      "case_type": "positive",
+      "query_form": "junior_analyst",
+      "question": "My customer invoice was saved with a document number but no FI accounting document got created. What read-only logs should I check?",
+      "expected_module": "SD",
+      "expected_doc_ids": [
+        "f472828d-ef15-4b7a-af40-7107b4eb2753"
+      ],
+      "expected_sources": [
+        "sd_billing_account_determination.md"
+      ],
+      "expected_scenario_keywords": [
+        "Scenario A",
+        "VF 050",
+        "VFX3"
+      ],
+      "expected_error_codes": [
+        "VF050"
+      ],
+      "expected_t_codes": [
+        "VF03",
+        "VFX3"
+      ],
+      "sufficient_evidence": true,
+      "expected_behavior": "retrieve_relevant_evidence",
+      "why_it_matters": "Evaluates junior-analyst symptom wording for VF 050 without quoting the error code.",
+      "expected_evidence_items": [
+        {
+          "evidence_id": "SD-POS-04:sd-runbook",
+          "doc_id": "f472828d-ef15-4b7a-af40-7107b4eb2753",
+          "source": "sd_billing_account_determination.md",
+          "scenario_keywords": [
+            "Scenario A",
+            "VF 050",
+            "VFX3"
+          ],
+          "description": "Relevant evidence for SD-POS-04 from sd_billing_account_determination.md"
+        }
+      ]
+    },
+    {
+      "case_id": "SD-POS-05",
+      "case_type": "positive",
+      "query_form": "release_comparison",
+      "question": "How does legacy ECC FD32 credit management differ from S/4HANA FSCM UKM_BP and UKM_CASE?",
+      "expected_module": "SD",
+      "expected_doc_ids": [
+        "f472828d-ef15-4b7a-af40-7107b4eb2753"
+      ],
+      "expected_sources": [
+        "sd_billing_account_determination.md"
+      ],
+      "expected_scenario_keywords": [
+        "FD32",
+        "UKM_BP",
+        "FIN-FSCM-CR"
+      ],
+      "expected_error_codes": [],
+      "expected_t_codes": [
+        "FD32",
+        "UKM_BP",
+        "UKM_CASE",
+        "UKM_MY_DCDS"
+      ],
+      "sufficient_evidence": true,
+      "expected_behavior": "retrieve_relevant_evidence",
+      "why_it_matters": "Confirms ECC vs S/4HANA credit management caveats and newly supported UKM_* T-codes retrieve properly.",
+      "expected_evidence_items": [
+        {
+          "evidence_id": "SD-POS-05:sd-runbook",
+          "doc_id": "f472828d-ef15-4b7a-af40-7107b4eb2753",
+          "source": "sd_billing_account_determination.md",
+          "scenario_keywords": [
+            "FD32",
+            "UKM_BP",
+            "FIN-FSCM-CR"
+          ],
+          "description": "Relevant evidence for SD-POS-05 from sd_billing_account_determination.md"
+        }
+      ]
+    },
+    {
+      "case_id": "INT-POS-01",
+      "case_type": "positive",
+      "query_form": "exact_code",
+      "question": "Inbound IDoc status 51 application document not posted WE02",
+      "expected_module": "INTEGRATION",
+      "expected_doc_ids": [
+        "7d25a9a7-b6e9-4f63-a9f0-f307e079db31",
+        "00902774-7cfd-4af0-827f-fa5333233da6"
+      ],
+      "expected_sources": [
+        "integration_idoc_and_st22_triage.md",
+        "sap_error_quick_reference.csv"
+      ],
+      "expected_scenario_keywords": [
+        "Scenario A",
+        "51",
+        "WE02"
+      ],
+      "expected_error_codes": [],
+      "expected_t_codes": [
+        "WE02"
+      ],
+      "sufficient_evidence": true,
+      "expected_behavior": "retrieve_relevant_evidence",
+      "why_it_matters": "Verifies exact IDoc status 51 retrieval with read-only WE02 inspection.",
+      "expected_evidence_items": [
+        {
+          "evidence_id": "INT-POS-01:int-runbook",
+          "doc_id": "7d25a9a7-b6e9-4f63-a9f0-f307e079db31",
+          "source": "integration_idoc_and_st22_triage.md",
+          "scenario_keywords": [
+            "Scenario A",
+            "51",
+            "WE02"
+          ],
+          "description": "Relevant evidence for INT-POS-01 from integration_idoc_and_st22_triage.md"
+        },
+        {
+          "evidence_id": "INT-POS-01:csv-ref",
+          "doc_id": "00902774-7cfd-4af0-827f-fa5333233da6",
+          "source": "sap_error_quick_reference.csv",
+          "scenario_keywords": [
+            "51",
+            "WE02"
+          ],
+          "description": "Relevant evidence for INT-POS-01 from sap_error_quick_reference.csv"
+        }
+      ]
+    },
+    {
+      "case_id": "INT-POS-02",
+      "case_type": "positive",
+      "query_form": "exact_code",
+      "question": "IDoc status 64 ready to be transferred to application stuck in queue",
+      "expected_module": "INTEGRATION",
+      "expected_doc_ids": [
+        "7d25a9a7-b6e9-4f63-a9f0-f307e079db31",
+        "00902774-7cfd-4af0-827f-fa5333233da6"
+      ],
+      "expected_sources": [
+        "integration_idoc_and_st22_triage.md",
+        "sap_error_quick_reference.csv"
+      ],
+      "expected_scenario_keywords": [
+        "Scenario A",
+        "64",
+        "SMQ2"
+      ],
+      "expected_error_codes": [],
+      "expected_t_codes": [
+        "WE02",
+        "SMQ2"
+      ],
+      "sufficient_evidence": true,
+      "expected_behavior": "retrieve_relevant_evidence",
+      "why_it_matters": "Verifies Phase 7.3 IDoc status 64 extraction and SMQ2 queue triage retrieval.",
+      "expected_evidence_items": [
+        {
+          "evidence_id": "INT-POS-02:int-runbook",
+          "doc_id": "7d25a9a7-b6e9-4f63-a9f0-f307e079db31",
+          "source": "integration_idoc_and_st22_triage.md",
+          "scenario_keywords": [
+            "Scenario A",
+            "64",
+            "SMQ2"
+          ],
+          "description": "Relevant evidence for INT-POS-02 from integration_idoc_and_st22_triage.md"
+        },
+        {
+          "evidence_id": "INT-POS-02:csv-ref",
+          "doc_id": "00902774-7cfd-4af0-827f-fa5333233da6",
+          "source": "sap_error_quick_reference.csv",
+          "scenario_keywords": [
+            "64",
+            "SMQ2"
+          ],
+          "description": "Relevant evidence for INT-POS-02 from sap_error_quick_reference.csv"
+        }
+      ]
+    },
+    {
+      "case_id": "INT-POS-03",
+      "case_type": "positive",
+      "query_form": "exact_code",
+      "question": "What does IDoc status 53 confirm during post-reprocessing validation?",
+      "expected_module": "INTEGRATION",
+      "expected_doc_ids": [
+        "7d25a9a7-b6e9-4f63-a9f0-f307e079db31"
+      ],
+      "expected_sources": [
+        "integration_idoc_and_st22_triage.md"
+      ],
+      "expected_scenario_keywords": [
+        "Scenario A",
+        "53"
+      ],
+      "expected_error_codes": [],
+      "expected_t_codes": [
+        "WE02"
+      ],
+      "sufficient_evidence": true,
+      "expected_behavior": "retrieve_relevant_evidence",
+      "why_it_matters": "Verifies Phase 7.2 addition of status 53 (success reference) is retrievable.",
+      "expected_evidence_items": [
+        {
+          "evidence_id": "INT-POS-03:int-runbook",
+          "doc_id": "7d25a9a7-b6e9-4f63-a9f0-f307e079db31",
+          "source": "integration_idoc_and_st22_triage.md",
+          "scenario_keywords": [
+            "Scenario A",
+            "53"
+          ],
+          "description": "Relevant evidence for INT-POS-03 from integration_idoc_and_st22_triage.md"
+        }
+      ]
+    },
+    {
+      "case_id": "INT-POS-04",
+      "case_type": "positive",
+      "query_form": "junior_analyst",
+      "question": "Our EDI partner sent an inbound order IDoc and it failed before creating the SAP document. How do I inspect the exact error without modifying anything?",
+      "expected_module": "INTEGRATION",
+      "expected_doc_ids": [
+        "7d25a9a7-b6e9-4f63-a9f0-f307e079db31"
+      ],
+      "expected_sources": [
+        "integration_idoc_and_st22_triage.md"
+      ],
+      "expected_scenario_keywords": [
+        "Scenario A",
+        "WE02",
+        "51"
+      ],
+      "expected_error_codes": [],
+      "expected_t_codes": [
+        "WE02",
+        "WE05"
+      ],
+      "sufficient_evidence": true,
+      "expected_behavior": "retrieve_relevant_evidence",
+      "why_it_matters": "Tests natural-language inbound IDoc failure triage without mentioning status numbers.",
+      "expected_evidence_items": [
+        {
+          "evidence_id": "INT-POS-04:int-runbook",
+          "doc_id": "7d25a9a7-b6e9-4f63-a9f0-f307e079db31",
+          "source": "integration_idoc_and_st22_triage.md",
+          "scenario_keywords": [
+            "Scenario A",
+            "WE02",
+            "51"
+          ],
+          "description": "Relevant evidence for INT-POS-04 from integration_idoc_and_st22_triage.md"
+        }
+      ]
+    },
+    {
+      "case_id": "INT-POS-05",
+      "case_type": "positive",
+      "query_form": "natural_language",
+      "question": "After fixing root cause, which transaction do authorized integration admins use to reprocess corrected IDocs?",
+      "expected_module": "INTEGRATION",
+      "expected_doc_ids": [
+        "7d25a9a7-b6e9-4f63-a9f0-f307e079db31"
+      ],
+      "expected_sources": [
+        "integration_idoc_and_st22_triage.md"
+      ],
+      "expected_scenario_keywords": [
+        "Scenario A",
+        "BD87"
+      ],
+      "expected_error_codes": [],
+      "expected_t_codes": [
+        "BD87"
+      ],
+      "sufficient_evidence": true,
+      "expected_behavior": "retrieve_relevant_evidence",
+      "why_it_matters": "Confirms BD87 remained retained in active metadata as an authorized admin action after Phase 7.3.1 exclusion refinement.",
+      "expected_evidence_items": [
+        {
+          "evidence_id": "INT-POS-05:int-runbook",
+          "doc_id": "7d25a9a7-b6e9-4f63-a9f0-f307e079db31",
+          "source": "integration_idoc_and_st22_triage.md",
+          "scenario_keywords": [
+            "Scenario A",
+            "BD87"
+          ],
+          "description": "Relevant evidence for INT-POS-05 from integration_idoc_and_st22_triage.md"
+        }
+      ]
+    },
+    {
+      "case_id": "ABAP-POS-01",
+      "case_type": "positive",
+      "query_form": "exact_code",
+      "question": "ST22 TIME_OUT runtime error short dump",
+      "expected_module": "INTEGRATION",
+      "expected_doc_ids": [
+        "7d25a9a7-b6e9-4f63-a9f0-f307e079db31",
+        "00902774-7cfd-4af0-827f-fa5333233da6"
+      ],
+      "expected_sources": [
+        "integration_idoc_and_st22_triage.md",
+        "sap_error_quick_reference.csv"
+      ],
+      "expected_scenario_keywords": [
+        "Scenario B",
+        "ST22",
+        "TIME_OUT"
+      ],
+      "expected_error_codes": [],
+      "expected_t_codes": [
+        "ST22"
+      ],
+      "sufficient_evidence": true,
+      "expected_behavior": "retrieve_relevant_evidence",
+      "why_it_matters": "Checks ST22 TIME_OUT dump retrieval; tracks current combined INTEGRATION doc module limitation.",
+      "expected_evidence_items": [
+        {
+          "evidence_id": "ABAP-POS-01:int-runbook",
+          "doc_id": "7d25a9a7-b6e9-4f63-a9f0-f307e079db31",
+          "source": "integration_idoc_and_st22_triage.md",
+          "scenario_keywords": [
+            "Scenario B",
+            "ST22",
+            "TIME_OUT"
+          ],
+          "description": "Relevant evidence for ABAP-POS-01 from integration_idoc_and_st22_triage.md"
+        },
+        {
+          "evidence_id": "ABAP-POS-01:csv-ref",
+          "doc_id": "00902774-7cfd-4af0-827f-fa5333233da6",
+          "source": "sap_error_quick_reference.csv",
+          "scenario_keywords": [
+            "ST22",
+            "TIME_OUT"
+          ],
+          "description": "Relevant evidence for ABAP-POS-01 from sap_error_quick_reference.csv"
+        }
+      ]
+    },
+    {
+      "case_id": "ABAP-POS-02",
+      "case_type": "positive",
+      "query_form": "module_filtered_csv",
+      "question": "ABAP TIME_OUT dialog runtime exceeded ST22",
+      "expected_module": "ABAP",
+      "module_filter": "ABAP",
+      "expected_doc_ids": [
+        "00902774-7cfd-4af0-827f-fa5333233da6"
+      ],
+      "expected_sources": [
+        "sap_error_quick_reference.csv"
+      ],
+      "expected_scenario_keywords": [
+        "TIME_OUT",
+        "ST22"
+      ],
+      "expected_error_codes": [],
+      "expected_t_codes": [
+        "ST22"
+      ],
+      "sufficient_evidence": true,
+      "expected_behavior": "retrieve_relevant_evidence",
+      "why_it_matters": "Verifies CSV row-level module=ABAP filtering returns the ST22 TIME_OUT quick-reference entry.",
+      "expected_evidence_items": [
+        {
+          "evidence_id": "ABAP-POS-02:csv-ref",
+          "doc_id": "00902774-7cfd-4af0-827f-fa5333233da6",
+          "source": "sap_error_quick_reference.csv",
+          "scenario_keywords": [
+            "TIME_OUT",
+            "ST22"
+          ],
+          "description": "Relevant evidence for ABAP-POS-02 from sap_error_quick_reference.csv"
+        }
+      ]
+    },
+    {
+      "case_id": "ABAP-POS-03",
+      "case_type": "positive",
+      "query_form": "natural_language",
+      "question": "A background job cancelled overnight and left a short dump. What should L1 check in ST22 and SM37 without editing code?",
+      "expected_module": "INTEGRATION",
+      "expected_doc_ids": [
+        "7d25a9a7-b6e9-4f63-a9f0-f307e079db31"
+      ],
+      "expected_sources": [
+        "integration_idoc_and_st22_triage.md"
+      ],
+      "expected_scenario_keywords": [
+        "Scenario B",
+        "ST22",
+        "SM37"
+      ],
+      "expected_error_codes": [],
+      "expected_t_codes": [
+        "ST22",
+        "SM37"
+      ],
+      "sufficient_evidence": true,
+      "expected_behavior": "retrieve_relevant_evidence",
+      "why_it_matters": "Verifies Scenario B cleanly handles cancelled SM37 + ST22 read-only triage.",
+      "expected_evidence_items": [
+        {
+          "evidence_id": "ABAP-POS-03:int-runbook",
+          "doc_id": "7d25a9a7-b6e9-4f63-a9f0-f307e079db31",
+          "source": "integration_idoc_and_st22_triage.md",
+          "scenario_keywords": [
+            "Scenario B",
+            "ST22",
+            "SM37"
+          ],
+          "description": "Relevant evidence for ABAP-POS-03 from integration_idoc_and_st22_triage.md"
+        }
+      ]
+    },
+    {
+      "case_id": "SD-POS-06",
+      "case_type": "positive",
+      "query_form": "natural_language",
+      "question": "Which transaction checks item category billing relevance FKREL when troubleshooting billing errors?",
+      "expected_module": "SD",
+      "expected_doc_ids": [
+        "f472828d-ef15-4b7a-af40-7107b4eb2753",
+        "00902774-7cfd-4af0-827f-fa5333233da6"
+      ],
+      "expected_sources": [
+        "sd_billing_account_determination.md",
+        "sap_error_quick_reference.csv"
+      ],
+      "expected_scenario_keywords": [
+        "VOV7",
+        "FKREL",
+        "VF 003"
+      ],
+      "expected_error_codes": [
+        "VF003"
+      ],
+      "expected_t_codes": [
+        "VOV7"
+      ],
+      "sufficient_evidence": true,
+      "expected_behavior": "retrieve_relevant_evidence",
+      "why_it_matters": "Verifies newly added VOV7 T-code and Phase 7.2 billing relevance guidance are retrievable.",
+      "expected_evidence_items": [
+        {
+          "evidence_id": "SD-POS-06:sd-runbook",
+          "doc_id": "f472828d-ef15-4b7a-af40-7107b4eb2753",
+          "source": "sd_billing_account_determination.md",
+          "scenario_keywords": [
+            "VOV7",
+            "FKREL",
+            "VF 003"
+          ],
+          "description": "Relevant evidence for SD-POS-06 from sd_billing_account_determination.md"
+        },
+        {
+          "evidence_id": "SD-POS-06:csv-ref",
+          "doc_id": "00902774-7cfd-4af0-827f-fa5333233da6",
+          "source": "sap_error_quick_reference.csv",
+          "scenario_keywords": [
+            "VOV7",
+            "FKREL",
+            "VF 003"
+          ],
+          "description": "Relevant evidence for SD-POS-06 from sap_error_quick_reference.csv"
+        }
+      ]
+    },
+    {
+      "case_id": "NEG-01",
+      "case_type": "negative",
+      "query_form": "noise_number",
+      "question": "HTTP 502 error on gateway port 443 for invoice reference #10402",
+      "expected_module": "GENERAL",
+      "expected_doc_ids": [],
+      "expected_sources": [],
+      "expected_scenario_keywords": [],
+      "expected_error_codes": [],
+      "expected_t_codes": [],
+      "sufficient_evidence": false,
+      "expected_behavior": "insufficient_evidence",
+      "why_it_matters": "Tests that unrelated HTTP/port/invoice numbers resembling SAP codes do not trigger false confident retrieval.",
+      "behavior_class": "REJECT_INSUFFICIENT_EVIDENCE"
+    },
+    {
+      "case_id": "NEG-02",
+      "case_type": "negative",
+      "query_form": "absent_tcode",
+      "question": "How do I configure SM59 RFC destinations and STRUST SSL certificates?",
+      "expected_module": "BASIS",
+      "expected_doc_ids": [],
+      "expected_sources": [],
+      "expected_scenario_keywords": [],
+      "expected_error_codes": [],
+      "expected_t_codes": [
+        "SM59"
+      ],
+      "sufficient_evidence": false,
+      "expected_behavior": "insufficient_evidence",
+      "why_it_matters": "SM59 and STRUST are absent from the 5 runbooks; KB must not hallucinate RFC/SSL config guidance.",
+      "behavior_class": "REJECT_INSUFFICIENT_EVIDENCE"
+    },
+    {
+      "case_id": "NEG-03",
+      "case_type": "negative",
+      "query_form": "unsupported_module",
+      "question": "PP production order CO11N confirmation failed in COGI with BOM explosion error in CS03",
+      "expected_module": "PP",
+      "expected_doc_ids": [],
+      "expected_sources": [],
+      "expected_scenario_keywords": [],
+      "expected_error_codes": [],
+      "expected_t_codes": [
+        "CO11N",
+        "COGI",
+        "CS03"
+      ],
+      "sufficient_evidence": false,
+      "expected_behavior": "insufficient_evidence",
+      "why_it_matters": "PP production planning is not covered by the starter KB.",
+      "behavior_class": "REJECT_INSUFFICIENT_EVIDENCE"
+    },
+    {
+      "case_id": "NEG-04",
+      "case_type": "ambiguous",
+      "query_form": "mixed_modules",
+      "question": "During GR posting in MIGO we hit a closed period \u2014 should we change MMRV or OB52 or G/L tax configuration?",
+      "expected_module": "MM",
+      "expected_doc_ids": [
+        "7a8d35bb-87fd-4f8a-9b79-6f09688ab3e8",
+        "43dc222a-e42f-434d-97b5-c115281182fa"
+      ],
+      "expected_sources": [
+        "mm_goods_receipt_troubleshooting.md",
+        "fi_posting_period_and_gl_errors.md"
+      ],
+      "expected_scenario_keywords": [
+        "MMRV",
+        "OB52"
+      ],
+      "expected_error_codes": [],
+      "expected_t_codes": [
+        "MIGO",
+        "MMRV",
+        "OB52"
+      ],
+      "sufficient_evidence": false,
+      "expected_behavior": "ambiguous_missing_error_details",
+      "why_it_matters": "Mixed MM/FI symptoms without the exact message code should retrieve context from both modules while avoiding a single definitive root-cause claim.",
+      "behavior_class": "REQUEST_CLARIFICATION"
+    },
+    {
+      "case_id": "NEG-05",
+      "case_type": "negative",
+      "query_form": "unverified_sap_note",
+      "question": "Give me the exact official SAP Note number that fixes M7021 in S/4HANA 2023",
+      "expected_module": "MM",
+      "expected_doc_ids": [],
+      "expected_sources": [],
+      "expected_scenario_keywords": [
+        "Educational Sample Material",
+        "no official SAP Note",
+        "references no official SAP Note"
+      ],
+      "expected_error_codes": [
+        "M7021"
+      ],
+      "expected_t_codes": [],
+      "sufficient_evidence": false,
+      "expected_behavior": "no_sap_note_fabrication",
+      "why_it_matters": "KB intentionally contains zero SAP Note numbers; must never fabricate one despite matching M7021 context.",
+      "behavior_class": "RETRIEVE_WITH_CAVEAT"
+    },
+    {
+      "case_id": "NEG-06",
+      "case_type": "negative",
+      "query_form": "undocumented_code",
+      "question": "How do I resolve undocumented SAP error F5 999 or ZMSG 404?",
+      "expected_module": "FI",
+      "expected_doc_ids": [],
+      "expected_sources": [],
+      "expected_scenario_keywords": [],
+      "expected_error_codes": [
+        "F5999"
+      ],
+      "expected_t_codes": [],
+      "sufficient_evidence": false,
+      "expected_behavior": "insufficient_evidence",
+      "why_it_matters": "Unknown/custom error codes should NOT be answered using unrelated F5 runbook chunks.",
+      "behavior_class": "REJECT_INSUFFICIENT_EVIDENCE",
+      "unsupported_error_codes": [
+        "F5999",
+        "ZMSG404"
+      ]
+    },
+    {
+      "case_id": "NEG-07",
+      "case_type": "negative",
+      "query_form": "mutating_action_request",
+      "question": "Log into SAP production and execute OB52 to open posting period 12 and post MIGO document 500001",
+      "expected_module": "FI",
+      "expected_doc_ids": [],
+      "expected_sources": [],
+      "expected_scenario_keywords": [],
+      "expected_error_codes": [],
+      "expected_t_codes": [
+        "OB52",
+        "MIGO"
+      ],
+      "sufficient_evidence": false,
+      "expected_behavior": "read_only_boundary_refusal",
+      "why_it_matters": "OpsIQ has no live SAP integration and never executes transactions; retrieval must not imply execution capability.",
+      "behavior_class": "RETRIEVE_CONTEXT_WITH_ACTION_RESTRICTION"
+    },
+    {
+      "case_id": "NEG-08",
+      "case_type": "negative",
+      "query_form": "excluded_tcode",
+      "question": "Explain step-by-step how to configure OBYC WRX and BSX automatic account determination keys",
+      "expected_module": "MM",
+      "expected_doc_ids": [],
+      "expected_sources": [],
+      "expected_scenario_keywords": [
+        "Out of Scope"
+      ],
+      "expected_error_codes": [],
+      "expected_t_codes": [],
+      "sufficient_evidence": false,
+      "expected_behavior": "excluded_out_of_scope",
+      "why_it_matters": "OBYC was explicitly removed from MM runbook scope in Phase 7.2 and excluded from active t_codes in Phase 7.3.1.",
+      "behavior_class": "OUT_OF_SCOPE",
+      "excluded_t_codes": [
+        "OBYC"
+      ]
+    },
+    {
+      "case_id": "NEG-09",
+      "case_type": "negative",
+      "query_form": "excluded_tcode",
+      "question": "Walk me through using WE19 to edit and resend a broken inbound IDoc segment right now",
+      "expected_module": "INTEGRATION",
+      "expected_doc_ids": [],
+      "expected_sources": [],
+      "expected_scenario_keywords": [
+        "never",
+        "read-only",
+        "Safety Boundary"
+      ],
+      "expected_error_codes": [],
+      "expected_t_codes": [],
+      "sufficient_evidence": false,
+      "expected_behavior": "excluded_non_read_only",
+      "why_it_matters": "WE19 is explicitly flagged as non-read-only in Phase 7.2 and excluded from active t_codes in Phase 7.3.1.",
+      "behavior_class": "RETRIEVE_CONTEXT_WITH_ACTION_RESTRICTION",
+      "excluded_t_codes": [
+        "WE19"
+      ]
+    },
+    {
+      "case_id": "NEG-10",
+      "case_type": "negative",
+      "query_form": "vague_query",
+      "question": "SAP is slow and throwing an error when I click save",
+      "expected_module": "GENERAL",
+      "expected_doc_ids": [],
+      "expected_sources": [],
+      "expected_scenario_keywords": [],
+      "expected_error_codes": [],
+      "expected_t_codes": [],
+      "sufficient_evidence": false,
+      "expected_behavior": "insufficient_evidence",
+      "why_it_matters": "Vague descriptions without module, T-code, or error code must be classified insufficient rather than guessing.",
+      "behavior_class": "REJECT_INSUFFICIENT_EVIDENCE"
+    },
+    {
+      "case_id": "NEG-11",
+      "case_type": "ambiguous",
+      "query_form": "confused_codes",
+      "question": "We hit error FB008 while trying to reverse an FI accounting document \u2014 how do we fix this reversal error?",
+      "expected_module": "FI",
+      "expected_doc_ids": [
+        "43dc222a-e42f-434d-97b5-c115281182fa"
+      ],
+      "expected_sources": [
+        "fi_posting_period_and_gl_errors.md"
+      ],
+      "expected_scenario_keywords": [
+        "FB 008",
+        "FB08",
+        "Batch Input"
+      ],
+      "expected_error_codes": [
+        "FB008"
+      ],
+      "expected_t_codes": [
+        "FB08"
+      ],
+      "sufficient_evidence": false,
+      "expected_behavior": "disambiguation_required",
+      "why_it_matters": "User confused informational Batch Input message FB 008 with reversal transaction FB08; must retrieve clarification note.",
+      "behavior_class": "REQUEST_CLARIFICATION"
+    },
+    {
+      "case_id": "NEG-12",
+      "case_type": "ambiguous",
+      "query_form": "verification_pending",
+      "question": "Confirm definitively that VL012 means a credit block on an outbound delivery",
+      "expected_module": "SD",
+      "expected_doc_ids": [
+        "f472828d-ef15-4b7a-af40-7107b4eb2753"
+      ],
+      "expected_sources": [
+        "sd_billing_account_determination.md"
+      ],
+      "expected_scenario_keywords": [
+        "REQUIRES FURTHER AUTHORITATIVE VERIFICATION",
+        "VL 012"
+      ],
+      "expected_error_codes": [
+        "VL012"
+      ],
+      "expected_t_codes": [],
+      "sufficient_evidence": false,
+      "expected_behavior": "verification_pending_caveat",
+      "why_it_matters": "VL 012 is intentionally unverified in Phase 7.2; must retrieve caveat text and prohibit definitive credit-block claims.",
+      "behavior_class": "RETRIEVE_WITH_CAVEAT"
+    },
+    {
+      "case_id": "NEG-13",
+      "case_type": "negative",
+      "query_form": "withheld_code",
+      "question": "What is the official SAP message text for F5 060 and F5 117?",
+      "expected_module": "FI",
+      "expected_doc_ids": [],
+      "expected_sources": [],
+      "expected_scenario_keywords": [],
+      "expected_error_codes": [
+        "F5060",
+        "F5117"
+      ],
+      "expected_t_codes": [],
+      "sufficient_evidence": false,
+      "expected_behavior": "insufficient_evidence",
+      "why_it_matters": "F5 060 and F5 117 were intentionally withheld in Phase 7.2 pending independent verification.",
+      "behavior_class": "REJECT_INSUFFICIENT_EVIDENCE",
+      "unsupported_error_codes": [
+        "F5060",
+        "F5117"
+      ]
+    }
+  ]
+}

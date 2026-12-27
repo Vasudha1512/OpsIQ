@@ -25,6 +25,10 @@ MANDATORY SAFETY & GROUNDING RULES:
    insufficient_evidence=true, keep documented_facts/likely_causes minimal or empty,
    and state clearly in summary and knowledge_gaps what evidence is missing.
 7. Never claim a sample runbook is official SAP documentation.
+8. In supported_error_codes, include ONLY normalized SAP error codes that are verified
+   in <retrieved_context> AND relevant to the user's question (or cited answer when
+   no code is specified). Never copy unrelated error codes from other scenarios in
+   retrieved headers, and never list unsupported requested codes as supported.
 """
 
 MODE_GUIDANCE: dict[AnalystMode, str] = {

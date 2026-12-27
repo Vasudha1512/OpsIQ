@@ -91,8 +91,23 @@ class GroundedInvestigationOutput(BaseModel):
     documented_facts: list[DocumentedFact] = Field(default_factory=list)
     likely_causes: list[RootCauseHypothesis] = Field(default_factory=list)
     investigation_steps: list[InvestigationStep] = Field(default_factory=list)
-    supported_error_codes: list[str] = Field(default_factory=list)
-    supported_t_codes: list[str] = Field(default_factory=list)
+    supported_error_codes: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Normalized SAP error codes relevant to the current investigation that are "
+            "verified in cited retrieved sources: explicitly requested supported codes "
+            "when the user names error code(s), or codes actually referenced in the "
+            "grounded response when none are explicitly named. All codes present on "
+            "retrieved chunks remain preserved on CitationSource.error_codes."
+        ),
+    )
+    supported_t_codes: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Verified SAP T-codes supported by retrieved sources and referenced "
+            "for this investigation."
+        ),
+    )
     knowledge_gaps: list[str] = Field(default_factory=list)
     escalation_notes: str = Field(
         default="",

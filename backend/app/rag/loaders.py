@@ -11,7 +11,10 @@ from fastapi import status
 from pypdf import PdfReader
 
 from app.core.exceptions import AppError
+from app.schemas.knowledge import SAPModule
 from app.utils.text import normalize_text
+
+VALID_SAP_MODULES: frozenset[str] = frozenset(module.value for module in SAPModule)
 
 ALLOWED_EXTENSIONS: dict[str, str] = {
     ".pdf": "pdf",
@@ -166,6 +169,17 @@ def _load_pdf(data: bytes) -> list[LoadedPage]:
     return pages
 
 
+def _extract_csv_row_module(row: dict[str | None, str | None]) -> str | None:
+    """Return canonical SAP module from a CSV row when valid, else None."""
+    for key, val in row.items():
+        if key and key.strip().lower() in ("module", "sap_module") and val and val.strip():
+            candidate = val.strip().upper()
+            if candidate in VALID_SAP_MODULES:
+                return candidate
+            return None
+    return None
+
+
 def _load_csv(data: bytes) -> list[LoadedPage]:
     text = _decode_utf8(data)
     reader = csv.DictReader(io.StringIO(text))
@@ -176,18 +190,32 @@ def _load_csv(data: bytes) -> list[LoadedPage]:
             status_code=status.HTTP_400_BAD_REQUEST,
         )
 
-    blocks: list[str] = []
+    csv_headers = [h.strip() for h in reader.fieldnames if h and h.strip()]
+    header_summary = ", ".join(csv_headers)
+    pages: list[LoadedPage] = []
+
     for row_idx, row in enumerate(reader, start=1):
         lines = [
             f"{key.strip()}: {val.strip()}"
             for key, val in row.items()
             if key and val and val.strip()
         ]
-        if lines:
-            blocks.append(f"### Record {row_idx}\n" + "\n".join(lines))
+        if not lines:
+            continue
 
-    combined = normalize_text("\n\n".join(blocks))
-    return [LoadedPage(text=combined, page_number=None)] if combined else []
+        row_text = normalize_text(f"### Record {row_idx}\n" + "\n".join(lines))
+        extra: dict[str, Any] = {
+            "row_number": row_idx,
+            "source_format": "csv",
+            "csv_headers": header_summary,
+        }
+        row_module = _extract_csv_row_module(row)
+        if row_module is not None:
+            extra["module"] = row_module
+
+        pages.append(LoadedPage(text=row_text, page_number=None, extra_metadata=extra))
+
+    return pages
 
 
 def _render_json_value(value: Any, indent: int = 0) -> str:
