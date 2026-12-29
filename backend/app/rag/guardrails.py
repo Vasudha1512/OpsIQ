@@ -13,6 +13,7 @@ from app.schemas.incident import (
 )
 from app.schemas.knowledge import KBSearchHit, ParsedSAPTokens, SAPModule
 from app.services.intent_guard import is_unsafe_mutating_step
+from app.services.sap_parser import KNOWN_DUMP_NAMES
 
 _SOURCE_ID_RE = re.compile(r"\bS\d+\b", re.IGNORECASE)
 _SAP_NOTE_RE = re.compile(r"\bsap\s+note\s*#?\s*\d{4,9}\b", re.IGNORECASE)
@@ -265,9 +266,14 @@ def validate_grounded_output(
     compact_answer_prose = re.sub(r"[\s\-/]+", "", "\n".join(prose_parts).upper())
 
     # 6. Supported error codes & T-codes
+    # ABAP runtime dump names (e.g. TIME_OUT) are valid identifiers tracked in
+    # dump_names metadata, NOT conventional message-class error codes.
     clean_errors: list[str] = []
     for code in output.supported_error_codes:
-        norm = re.sub(r"[\s\-/]+", "", code.upper())
+        raw_upper = code.strip().upper()
+        norm = re.sub(r"[\s\-/]+", "", raw_upper)
+        if raw_upper in KNOWN_DUMP_NAMES or norm in KNOWN_DUMP_NAMES:
+            continue
         if not _token_supported_in_sources(norm, allowed_errors, sources, compact=True):
             removed_errors.add(norm)
             continue

@@ -108,6 +108,7 @@ class InvestigationChain:
         description: str,
         explicit_module: SAPModule | None,
         analyst_mode: AnalystMode,
+        incident_module: SAPModule | None = None,
         conversation_history: list[dict[str, Any]] | None = None,
         follow_up_question: str | None = None,
         top_k: int | None = None,
@@ -120,6 +121,7 @@ class InvestigationChain:
         parsed_tokens = extract_sap_tokens(parse_input)
         resolved_module = (
             explicit_module
+            or incident_module
             or parsed_tokens.inferred_module
             or SAPModule.GENERAL
         )

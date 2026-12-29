@@ -1,6 +1,7 @@
 """Semantic retrieval with deterministic exact-match boosting for SAP identifiers."""
 
 import re
+from decimal import Decimal
 
 from app.rag.embeddings import EmbeddingService
 from app.rag.vector_store import ChromaVectorStore, RawVectorHit, unpack_tokens
@@ -20,6 +21,7 @@ MAX_TCODE_BOOST = 0.15
 # when a chunk contains a verified positive exact match for that T-code.
 TCODE_DEFINITION_BOOST = 0.30
 DUMP_OR_IDOC_BOOST = 0.15
+CROSS_MODULE_DIVERSITY_MAX_GAP = 0.15
 
 _TERSE_TCODE_DEF_RE = re.compile(
     r"^\s*(?:what\s+(?:does|is)|explain|describe|"
@@ -210,10 +212,40 @@ class KnowledgeRetriever:
             )
 
         scored_hits.sort(
-            key=lambda h: (h.final_score, h.exact_match_boost, h.semantic_score),
-            reverse=True,
+            key=lambda h: (-h.final_score, -h.exact_match_boost, -h.semantic_score, h.chunk_id)
         )
         top_hits = scored_hits[:limit]
+
+        # Bounded cross-module diversity: when an unfiltered query names >=2 SAP
+        # identifiers and all top-K slots belong to one module, swap only the tail
+        # slot if a close, above-threshold, exact-matched chunk from another module
+        # was pushed just outside top-K (never displaces ranks 1..K-1).
+        if (
+            module_filter is None
+            and limit >= 4
+            and len(top_hits) == limit
+            and len(scored_hits) > limit
+            and (len(query_errors) + len(query_tcodes)) >= 2
+            and len({h.module for h in top_hits}) == 1
+        ):
+            primary_module = top_hits[0].module
+            tail_score = top_hits[-1].final_score
+            max_gap = Decimal(str(CROSS_MODULE_DIVERSITY_MAX_GAP))
+            for candidate in scored_hits[limit:]:
+                if candidate.final_score < self._min_relevance_score:
+                    break
+                score_gap = Decimal(str(tail_score)) - Decimal(str(candidate.final_score))
+                if score_gap > max_gap:
+                    break
+                has_exact = bool(
+                    candidate.matched_error_codes
+                    or candidate.matched_t_codes
+                    or candidate.matched_dump_names
+                    or candidate.matched_idoc_statuses
+                )
+                if candidate.module != primary_module and has_exact:
+                    top_hits = [*top_hits[:-1], candidate]
+                    break
 
         below_threshold = not top_hits or top_hits[0].final_score < self._min_relevance_score
         if not include_below_threshold:

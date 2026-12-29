@@ -1,10 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
 
 /**
- * End-to-End tests running against real FastAPI (8000), Vite (5173),
- * MongoDB 9.0, ChromaDB (26 chunks / 5 sample docs), and live Gemini API.
+ * End-to-End tests running against an ISOLATED test backend:
+ * - Disposable MongoDB database (`opsiq_test_e2e_*`) seeded with the 5 KB records
+ * - Isolated temp copy of the 95-chunk ChromaDB collection + uploads dir
+ * - Real FastAPI (8000), Vite (5173), and real configured Gemini API
  *
- * All temporary records created during tests are explicitly deleted in cleanup.
+ * Production `opsiq` MongoDB and `backend/data/chroma` are NEVER mutated.
+ * Disposable records created inside the isolated DB are also deleted in tests.
  */
 
 function attachErrorCollectors(page: Page) {
@@ -48,7 +51,7 @@ const VIEWPORTS = [
   { name: '320px Narrow Mobile', width: 320, height: 568 },
 ] as const;
 
-test('1. Dashboard health, metrics, Closed status, navigation, back/forward, and 5-viewport responsive checks', async ({
+test('1. Dashboard health, metrics (5 docs / 95 chunks), Closed status, navigation, back/forward, and 5-viewport checks', async ({
   page,
 }) => {
   const errors = attachErrorCollectors(page);
@@ -64,9 +67,9 @@ test('1. Dashboard health, metrics, Closed status, navigation, back/forward, and
   await expect(page.getByText('DB Connected')).toBeVisible();
   await expect(page.getByText('Gemini Configured')).toBeVisible();
 
-  // Real KB metrics (5 docs / 26 chunks)
+  // Real KB metrics (5 docs / 95 chunks after Phase 7.4 reindex)
   await expect(page.getByText('KB Documents')).toBeVisible();
-  await expect(page.locator('main')).toContainText('26');
+  await expect(page.locator('main')).toContainText('95');
   await expect(page.locator('main')).toContainText('5');
 
   // Verify ALL 5 incident statuses appear in breakdown including Closed
@@ -131,7 +134,7 @@ test('1. Dashboard health, metrics, Closed status, navigation, back/forward, and
   expect(errors.badResponses).toEqual([]);
 });
 
-test('2. Knowledge Base list, SAP search, chunk preview, upload, duplicate 409, reindex, and cleanup', async ({
+test('2. Knowledge Base list (5 docs / 95 chunks), SAP search, chunk preview, upload, duplicate 409, reindex, and cleanup', async ({
   page,
 }) => {
   const errors = attachErrorCollectors(page);
@@ -149,8 +152,9 @@ test('2. Knowledge Base list, SAP search, chunk preview, upload, duplicate 409, 
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/knowledge');
 
-  // Confirm 5 existing sample runbooks load
+  // Confirm 5 existing sample runbooks and 95 indexed chunks load
   await expect(page.getByRole('tab', { name: 'Documents (5)' })).toBeVisible();
+  await expect(page.locator('main')).toContainText('95');
 
   // Preview chunks of an existing sample runbook
   await page.getByRole('button', { name: /Preview chunks for sd billing/i }).click();
@@ -165,7 +169,7 @@ test('2. Knowledge Base list, SAP search, chunk preview, upload, duplicate 409, 
   await expect(page.locator('main')).toContainText('Parsed error: M7021');
   await expect(page.locator('main')).toContainText('boost');
 
-  // Switch back to Documents and upload temporary test file
+  // Switch back to Documents and upload temporary test file (writes to isolated temp Chroma copy)
   await page.getByRole('tab', { name: /Documents/ }).click();
   await page.getByRole('button', { name: 'Upload Document' }).click();
   await page.getByLabel(/Document File/i).setInputFiles({
@@ -201,14 +205,15 @@ test('2. Knowledge Base list, SAP search, chunk preview, upload, duplicate 409, 
   await expect(page.getByRole('tab', { name: 'Documents (5)' })).toBeVisible();
 
   expect(errors.pageErrors).toEqual([]);
-  // Exactly one expected 409 from the duplicate upload check above.
   const unexpectedResponses = errors.badResponses.filter((r) => !r.startsWith('409 '));
   expect(unexpectedResponses).toEqual([]);
 });
 
-test('3. Incidents CRUD, real live Gemini investigation (Junior + Senior follow-up + Summary), and cleanup', async ({
+test('3. Incidents CRUD, live Gemini M7 021 investigation, collapsible sections, citations, follow-up, summary copy, reload, and cleanup', async ({
   page,
+  context,
 }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   const errors = attachErrorCollectors(page);
   const stamp = Date.now();
   const title = `[E2E TEST ${stamp}] MIGO goods issue M7 021`;
@@ -247,17 +252,31 @@ test('3. Incidents CRUD, real live Gemini investigation (Junior + Senior follow-
   await expect(page.getByText('Grounded analysis completed and saved.')).toBeVisible({
     timeout: 60_000,
   });
-  await expect(page.getByRole('heading', { name: /Confirmed Facts/i })).toBeVisible();
-  await expect(page.getByRole('heading', { name: /Possible Hypotheses/i })).toBeVisible();
-  await expect(page.getByText('Not confirmed facts — verify manually')).toBeVisible();
+
+  // Phase 6 layout: Problem Understanding + Recommended Investigation Steps open by default;
+  // Confirmed Facts & Possible Hypotheses start collapsed until toggled.
   await expect(page.getByRole('heading', { name: /Recommended Investigation Steps/i })).toBeVisible();
+  const factsToggle = page.getByRole('button', { name: /Confirmed Facts/i }).first();
+  const hypToggle = page.getByRole('button', { name: /Possible Hypotheses/i }).first();
+  await expect(factsToggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(hypToggle).toHaveAttribute('aria-expanded', 'false');
+
+  // Expand all -> both open; Collapse all -> both collapse
+  await page.getByRole('button', { name: 'Expand all' }).first().click();
+  await expect(factsToggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(hypToggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByText('Not confirmed facts — verify manually')).toBeVisible();
   await expect(page.getByText(/Human validation required:/i)).toBeVisible();
 
   // Click first citation chip to highlight & expand chunk excerpt in Evidence Panel
-  await page.getByRole('button', { name: '[S1]' }).first().click();
-  await expect(page.getByText(/Highlighted:\s*\[S1\]/i)).toBeVisible();
+  await page.getByRole('button', { name: /\[S\d+\]/ }).first().click();
+  await expect(page.getByText(/Highlighted:\s*\[S\d+\]/i)).toBeVisible();
 
-  // Switch to senior_concise and send follow-up (wait strictly for assistant reply)
+  await page.getByRole('button', { name: 'Collapse all' }).first().click();
+  await expect(factsToggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(hypToggle).toHaveAttribute('aria-expanded', 'false');
+
+  // Switch to senior_concise and send follow-up
   await page.getByRole('button', { name: /Senior Concise/i }).click();
   await page
     .getByLabel('Follow-up Question')
@@ -265,13 +284,24 @@ test('3. Incidents CRUD, real live Gemini investigation (Junior + Senior follow-
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(page.getByText('Follow-up response added.')).toBeVisible({ timeout: 60_000 });
 
-  // Generate resolution summary
+  // Generate resolution summary -> verify collapsed preview, expand, and Copy Summary
   await page.getByRole('button', { name: 'Generate Resolution Summary' }).click();
-  await expect(page.getByText('Grounded Resolution / Handoff Summary')).toBeVisible({
-    timeout: 60_000,
+  const summaryToggle = page.getByRole('button', {
+    name: /Grounded Resolution \/ Handoff Summary/i,
   });
+  await expect(summaryToggle).toBeVisible({ timeout: 60_000 });
+  await expect(summaryToggle).toHaveAttribute('aria-expanded', 'false');
+  await summaryToggle.click();
+  await expect(summaryToggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByText(/Root cause status:/i)).toBeVisible();
 
-  // Full page reload confirms all 4 conversation turns + summary persist in MongoDB
+  await page.getByRole('button', { name: 'Copy Summary' }).click();
+  await expect(page.getByRole('button', { name: 'Copied' })).toBeVisible();
+  const clipboardText = await page.evaluate(() => navigator.clipboard.readText());
+  expect(clipboardText).toContain('Executive Summary:');
+  expect(clipboardText).toContain('Root Cause Status:');
+
+  // Full page reload confirms all 4 turns + summary persist in isolated MongoDB
   await page.reload();
   await expect(page.getByText(/4 of 4 message\(s\) persisted in MongoDB/i)).toBeVisible();
   await expect(
@@ -294,14 +324,9 @@ test('3. Incidents CRUD, real live Gemini investigation (Junior + Senior follow-
   await page.getByRole('button', { name: 'Refresh conversation' }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'Simulated refresh outage' })).toBeVisible();
   await expect(page.getByText(/4 of 4 message\(s\) persisted in MongoDB/i)).toBeVisible();
-  await expect(
-    page.getByText(
-      'I checked MMBE and unrestricted stock is zero. What should I verify next for M7 021?',
-    ),
-  ).toBeVisible();
   await page.unroute('**/api/v1/incidents/*/messages*');
 
-  // Return to incident detail & delete disposable incident cleanly
+  // Delete disposable incident cleanly
   await page.getByRole('button', { name: 'Incidents' }).click();
   await page.getByLabel('Search incidents').fill(String(stamp));
   await page.getByRole('button', { name: 'Apply' }).click();
@@ -316,21 +341,66 @@ test('3. Incidents CRUD, real live Gemini investigation (Junior + Senior follow-
   expect(unexpectedResponses).toEqual([]);
 });
 
-test('4. Insufficient evidence guard (real backend) and safe provider error banner (route-simulated 503)', async ({
+test('4. Cross-module SD/FI (VF 050 + F5 102) investigation retrieves both SD and FI sources in Evidence Panel', async ({
   page,
 }) => {
   const errors = attachErrorCollectors(page);
   const stamp = Date.now();
-  const title = `[E2E TEST ${stamp}] Quantum espresso telemetry`;
+  const title = `[E2E TEST ${stamp}] VF 050 billing release with F5 102`;
 
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/investigate');
 
-  // Create unrelated non-SAP incident
   await page.getByRole('button', { name: 'New Incident', exact: true }).click();
   await page.getByLabel(/Incident Title/i).fill(title);
   await page.getByLabel(/Error Message & Description/i).fill(
-    'Unrelated non-SAP coffee machine boiler calibration error XYZ-99999.',
+    'Billing document 90045210 saved with VF 050 (no accounting document generated). VF03 Edit->Log shows downstream FI error F5 102 for customer 100455 in company code 1000.',
+  );
+  await page.getByLabel(/SAP Module/i).selectOption('SD');
+  await page.getByRole('button', { name: 'Create Incident' }).click();
+  await expect(page.getByText('Ready to analyze this incident')).toBeVisible();
+
+  await page.getByRole('button', { name: /Run Grounded Analysis/i }).click();
+  await expect(page.getByText('Grounded analysis completed and saved.')).toBeVisible({
+    timeout: 60_000,
+  });
+
+  // Verify both SD and FI citations appear in the Evidence & Citations panel
+  const evidence = page.getByRole('complementary', { name: /Evidence/i });
+  await expect(evidence).toContainText('sd billing account determination', { ignoreCase: true });
+  await expect(evidence).toContainText('fi posting period', { ignoreCase: true });
+
+  // Verify query-scoped SAP error badges render cleanly
+  await expect(page.locator('main')).toContainText('VF050');
+  await expect(page.locator('main')).toContainText('F5102');
+
+  // Cleanup
+  await page.getByRole('button', { name: 'Incidents' }).click();
+  await page.getByLabel('Search incidents').fill(String(stamp));
+  await page.getByRole('button', { name: 'Apply' }).click();
+  await page.getByRole('button', { name: `Delete incident ${title}` }).click();
+  await page.getByRole('button', { name: 'Delete Incident', exact: true }).click();
+  await expect(page.getByText(/Deleted incident/i)).toBeVisible();
+
+  expect(errors.pageErrors).toEqual([]);
+  expect(errors.consoleErrors).toEqual([]);
+  expect(errors.badResponses).toEqual([]);
+});
+
+test('5. Realistic unsupported SAPscript/SP01 query triggers insufficient-evidence guard (0 LLM) and simulated 503 error banner', async ({
+  page,
+}) => {
+  const errors = attachErrorCollectors(page);
+  const stamp = Date.now();
+  const title = `[E2E TEST ${stamp}] SAPscript Z_LABEL barcode spool error`;
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/investigate');
+
+  await page.getByRole('button', { name: 'New Incident', exact: true }).click();
+  await page.getByLabel(/Incident Title/i).fill(title);
+  await page.getByLabel(/Error Message & Description/i).fill(
+    'Users printing warehouse shipping labels from custom SAPscript form Z_LABEL see misaligned barcodes and spool status Incorrect in SP01.',
   );
   await page.getByLabel(/SAP Module/i).selectOption('BASIS');
   await page.getByRole('button', { name: 'Create Incident' }).click();

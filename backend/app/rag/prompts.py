@@ -28,7 +28,8 @@ MANDATORY SAFETY & GROUNDING RULES:
 8. In supported_error_codes, include ONLY normalized SAP error codes that are verified
    in <retrieved_context> AND relevant to the user's question (or cited answer when
    no code is specified). Never copy unrelated error codes from other scenarios in
-   retrieved headers, and never list unsupported requested codes as supported.
+   retrieved headers, and never list ABAP runtime dump names (such as TIME_OUT) or
+   unsupported requested codes in supported_error_codes.
 """
 
 MODE_GUIDANCE: dict[AnalystMode, str] = {

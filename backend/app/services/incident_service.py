@@ -215,14 +215,17 @@ class IncidentService:
         """Run grounded initial investigation and persist both user & assistant turns."""
         record = await self._get_or_404(incident_id)
         mode = analyst_mode or AnalystMode(record["analyst_mode"])
-        explicit_mod = module_override or SAPModule(record["module"])
-        if explicit_mod == SAPModule.GENERAL and module_override is None:
-            explicit_mod = None
+        stored_module = SAPModule(record["module"])
+        incident_mod = None if stored_module == SAPModule.GENERAL else stored_module
 
+        # Only an explicit analyst module_override acts as a hard ChromaDB filter.
+        # The stored/auto-inferred incident module classifies the incident and frames
+        # the prompt without silently excluding cross-module KB evidence.
         result = await self._chain.investigate(
             title=record["title"],
             description=record["description"],
-            explicit_module=explicit_mod,
+            explicit_module=module_override,
+            incident_module=incident_mod,
             analyst_mode=mode,
             conversation_history=None,
             follow_up_question=None,
@@ -250,15 +253,15 @@ class IncidentService:
         """Process a follow-up analyst question grounded in KB + conversation history."""
         record = await self._get_or_404(incident_id)
         mode = analyst_mode or AnalystMode(record["analyst_mode"])
-        explicit_mod = module_override or SAPModule(record["module"])
-        if explicit_mod == SAPModule.GENERAL and module_override is None:
-            explicit_mod = None
+        stored_module = SAPModule(record["module"])
+        incident_mod = None if stored_module == SAPModule.GENERAL else stored_module
 
         history_records, _ = await self._messages.list_by_incident(incident_id, limit=50)
         result = await self._chain.investigate(
             title=record["title"],
             description=record["description"],
-            explicit_module=explicit_mod,
+            explicit_module=module_override,
+            incident_module=incident_mod,
             analyst_mode=mode,
             conversation_history=history_records,
             follow_up_question=message.strip(),
