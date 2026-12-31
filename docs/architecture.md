@@ -24,10 +24,10 @@ React 19 + TypeScript + Vite (127.0.0.1:5173)
 
 - **Theme & Design System:** Light-only enterprise SaaS palette (navy sidebar, slate backgrounds, teal/blue accents, Lucide icons); zero dark-mode variants.
 - **Routing (`hooks/useRouter.tsx`, `App.tsx`):**
-  - `/` — `DashboardPage`: live service readiness, KB doc/chunk counts, all 5 incident statuses (incl. `Closed`), recent incidents, and quick actions backed solely by real API data.
+  - `/` — `DashboardPage`: live service readiness, KB doc/chunk counts with document-level module coverage chips (noting CSV per-row tags in ChromaDB), all 5 incident statuses (incl. `Closed`), SAP Module Distribution and Priority Distribution bar charts (`limit: 200` with honest sampling disclosure if exceeded), recent incidents, and quick actions backed solely by real API data.
   - `/incidents` — `IncidentsPage`: paginated list, search, status/module/priority filters, create modal, and confirmed delete.
   - `/incidents/:id` — `IncidentDetailPage`: metadata/status updates, persisted conversation history, and handoff to Investigation Workbench.
-  - `/investigate` & `/investigate/:id` — `InvestigationPage`: three-column workbench (Investigation Workspace, Conversation Thread, Evidence & Citations panel), responsive mobile/tablet collapsible drawers, collapsible `InvestigationCard` sections (`Recommended Investigation Steps` open on latest turn), expandable `SummaryCard` with clipboard copy, deterministic timestamp tie-breaking, message deduplication, and stale-request protection.
+  - `/investigate` & `/investigate/:id` — `InvestigationPage`: three-column workbench (Investigation Workspace, Conversation Thread, Evidence & Citations panel), responsive mobile/tablet collapsible drawers, collapsible `InvestigationCard` sections (`Recommended Investigation Steps` open on latest turn), expandable `SummaryCard` with clipboard copy, deterministic timestamp tie-breaking, message deduplication, stale-request protection, and **MongoDB-backed history restoration across navigation and browser refresh** (in-memory `lastInvestigatedIncidentId` in `useRouter.tsx` restores the active incident when returning to bare `/investigate`, auto-restores the latest incident with persisted history on a fresh bare load, and always fetches fresh follow-ups, citations, and `resolution_summary` directly from MongoDB).
   - `/knowledge` — `KnowledgeBasePage`: upload/validation, list/filter, chunk preview modal, reindex, delete, and direct semantic + exact-match KB search.
 - **API Client (`src/api/`):** Typed `fetch` wrappers (`client.ts`, `health.ts`, `incidents.ts`, `knowledge.ts`); zero API keys or `VITE_GEMINI*` variables in frontend code.
 - **Note:** Legacy Phase 1 `src/pages/StatusDashboardPage.tsx` remains in the directory but is unreferenced by `App.tsx`.
@@ -117,14 +117,16 @@ React 19 + TypeScript + Vite (127.0.0.1:5173)
 
 ## 8. Testing, Benchmark & Evaluation Architecture
 
-- **Unit & Integration Tests (`backend/tests/`, `104 passed`):**
-  - Parser, loader, chunking (incl. `<= 256` token check across all 5 runbooks), config, Gemini error mapping, guardrails, intent guard, `TIME_OUT` dump-name separation, cross-module scoping, `Decimal` `0.15` diversity boundary tests, API lifecycle tests, and the 10-scenario E2E harness (`test_sap_scenarios_e2e.py`) using disposable `opsiq_test_s9_*` MongoDB DBs and read-only 95-chunk ChromaDB.
+- **Unit & Integration Tests (`backend/tests/`, `109 passed`):**
+  - Parser, loader, chunking (incl. `<= 256` token check across all 5 runbooks), config, Gemini error mapping, guardrails, intent guard, `TIME_OUT` dump-name separation, cross-module scoping, `Decimal` `0.15` diversity boundary tests, demo seeder safety tests (`test_seed_demo_incidents.py`), API lifecycle tests, and the 10-scenario E2E harness (`test_sap_scenarios_e2e.py`) using disposable `opsiq_test_s9_*` MongoDB DBs and read-only 95-chunk ChromaDB.
+- **Educational Demo Seeder (`backend/scripts/seed_demo_incidents.py`):**
+  - Idempotent CLI utility managing **15** `DEMO-SAMPLE` educational incidents (`DEMO-01`–`DEMO-15`; **5** original titles begin with `[Demo]`, plus **5** additional open educational scenarios without fabricated conversations or resolution notes) via existing `IncidentService`, `InvestigationChain`, and read-only `KnowledgeRetriever` calls (zero raw MongoDB inserts, zero ChromaDB writes, zero fabricated AI output). Current verified local state: **15** incidents, **16** messages, **5** KB documents in MongoDB and **95** chunks in ChromaDB. Existing `DEMO-SAMPLE` records (matched across `[Demo] ` prefix variants) are skipped before any write call, leaving them and non-demo records completely untouched. On fresh runs, `DEMO-10` is marked `closed` with an explicit educational `resolution_notes` string only when its live Gemini investigation succeeds; otherwise it remains honestly `open`.
 - **Golden Retrieval Benchmark (`app/rag/benchmark.py`, `scripts/run_retrieval_benchmark.py`):**
   - Dataset `v1.1.0` (`43` cases: `30` positive w/ `45` evidence items, `13` non-positive across `5` behavior classes). Measures `HitRate@K`, `Recall@K`, fixed-denominator `Precision@K`, `ReturnedPrecision@K`, exact error-code accuracy, `MRR`, top-1 module accuracy, and non-positive false positives (`30/30` positive, `13/13` non-positive, `0` FP).
 - **LLM Evaluation (`scripts/run_llm_evaluation.py`, `tests/fixtures/sap_llm_golden_dataset.json`):**
   - `34` cases across `9` categories. Deterministic mode (`34/34`, `0` Gemini calls) verifies retrieval, intent restrictions, and short-circuiting. Live mode validates end-to-end grounding, citations, safety, and provider handling (Phase 9.4: `4/4` live scenarios; Phase 9.4.1: `1/1` credit-management follow-up).
 - **Frontend & Browser E2E:**
-  - Vitest + React Testing Library (`5` files, `18 passed`), TypeScript (`tsc -b --noEmit`), Vite production build.
+  - Vitest + React Testing Library (`5` files, `20 passed`), TypeScript (`tsc -b --noEmit`), Vite production build.
   - Playwright E2E (`frontend/e2e/opsiq.spec.ts`, `5 passed` against isolated disposable DB + temp Chroma/uploads copy across 5 desktop/tablet/mobile viewports).
 
 ---
@@ -136,3 +138,25 @@ React 19 + TypeScript + Vite (127.0.0.1:5173)
 - **`OBYC` & `WE19`:** Excluded from active recommendation metadata while warning/scope caveats remain readable.
 - **Broad follow-up recall nuance:** Asking broadly about `"S/4HANA credit management"` without naming `UKM_BP` can place `SD chunk_20` slightly below `0.48`; the assistant discloses the gap rather than fabricating unretrieved guidance.
 - **Summary evaluation in CLI runner:** `LLM-SUM-01` and `LLM-SUM-02` validate retrieval/intent in deterministic CLI mode; actual `ResolutionSummaryOutput` validation runs in `test_sap_scenarios_e2e.py`, live validation, and Playwright E2E.
+
+---
+
+## Public Demo Security, Quotas & Cleanup (Phases 10.6.2–10.6.6)
+
+- **Anonymous Session Isolation (`DEMO_SESSION_ISOLATION_ENABLED=true`):**
+  - Server-side `demo_sessions` records store only SHA-256 hashes of opaque `HttpOnly` cookie tokens (`__Host-opsiq_session` in HTTPS production).
+  - Read-only `demo_incident_templates` (15) and `demo_message_templates` (12 attached messages, excluding 4 legacy orphans) are cloned idempotently with fresh UUIDs per session.
+  - All `IncidentRepository` and `MessageRepository` queries strictly require a non-empty `session_id`; local single-analyst development uses the explicit internal scope `"local"`.
+  - Knowledge Base writes (`POST /upload`, `POST /{doc_id}/reindex`, `DELETE /{doc_id}`) return `403` when `DEMO_SESSION_ISOLATION_ENABLED=true` and `KNOWLEDGE_PUBLIC_WRITES_ENABLED=false`.
+- **Anonymous AI Usage Quotas (`ai_usage_quotas`):**
+  - Atomic MongoDB-backed per-session reservation protects `POST /incidents/{id}/analyze`, `POST /incidents/{id}/messages`, and `POST /incidents/{id}/summary` (defaults: `6` requests per `600s` rolling window, `20` per UTC day).
+  - Failed provider calls and `none_insufficient_evidence` short-circuits refund their reserved slot; `404` checks run before reservation.
+  - Secondary rate limit on *new* `POST /session/start` calls (`20` per `600s`) uses a one-way hashed client host bucket without affecting valid session resumes.
+- **Expired Session Cleanup (`backend/scripts/cleanup_expired_sessions.py`):**
+  - `demo_sessions` intentionally has no MongoDB TTL index.
+  - Cleanup deletes owned `messages`, then `incidents`, verifies `0` remain, deletes `ai_usage_quotas`, and only then removes the `demo_sessions` document (retaining it on partial failure for safe retry).
+  - Explicitly excludes `session_id="local"`, active sessions, templates, KB documents, and ChromaDB. Dry-run is default; `--apply` requires `--confirm-db <db_name>`.
+- **Production Cookie & Origin Topology:**
+  - `APP_ENV=production` with `DEMO_SESSION_ISOLATION_ENABLED=true` enforces `SESSION_COOKIE_SECURE=true`, non-empty `https://`-only `CORS_ORIGINS` and `SESSION_ALLOWED_ORIGINS`, and prohibits wildcard `*` with credentials.
+  - **Same-site HTTPS deployment** (e.g., frontend and `/api/v1` reverse-proxied under the same registrable site): use `SESSION_COOKIE_SAMESITE=lax` and `SESSION_COOKIE_NAME=__Host-opsiq_session`.
+  - **Cross-site HTTPS deployment** (frontend and API hosted on different registrable sites): use `SESSION_COOKIE_SAMESITE=none`, `SESSION_COOKIE_SECURE=true`, and exact `https://` origin allowlists in `CORS_ORIGINS` and `SESSION_ALLOWED_ORIGINS`.

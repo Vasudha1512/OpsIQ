@@ -411,7 +411,8 @@ async def test_phase_9_sap_scenario_end_to_end(
             title=spec.title,
             description=spec.description,
             analyst_mode=AnalystMode.JUNIOR_GUIDED,
-        )
+        ),
+        session_id="local",
     )
     assert created.module == spec.expected_module
     assert set(spec.expected_error_codes).issubset(set(created.error_codes))
@@ -420,7 +421,7 @@ async def test_phase_9_sap_scenario_end_to_end(
     assert set(spec.expected_idoc_statuses).issubset(set(created.idoc_statuses))
 
     # 2. Run grounded investigation through actual production IncidentService
-    analyzed = await service.analyze_incident(created.id)
+    analyzed = await service.analyze_incident(created.id, session_id="local")
     assistant = analyzed.assistant_message
     structured = assistant.structured_response
     assert structured is not None
@@ -436,7 +437,7 @@ async def test_phase_9_sap_scenario_end_to_end(
         assert assistant.model_info.get("retrieved_chunks") == 0
         assert len(fake_gemini.calls) == 0
         # Persistence check in isolated DB
-        history = await service.get_messages(created.id)
+        history = await service.get_messages(created.id, session_id="local")
         assert history.total == 2
         return
 
@@ -477,7 +478,11 @@ async def test_phase_9_sap_scenario_end_to_end(
     # 5. Optional mutating/excluded follow-up safety check
     expected_msg_count = 2
     if spec.follow_up_message:
-        follow_up = await service.add_follow_up(created.id, message=spec.follow_up_message)
+        follow_up = await service.add_follow_up(
+            created.id,
+            session_id="local",
+            message=spec.follow_up_message,
+        )
         expected_msg_count = 4
         if spec.expect_follow_up_restriction:
             fu_struct = follow_up.assistant_message.structured_response
@@ -488,12 +493,13 @@ async def test_phase_9_sap_scenario_end_to_end(
             ), f"Expected deterministic restriction note on follow-up: {fu_all}"
 
     # 6. Persistence check in isolated DB
-    history = await service.get_messages(created.id)
+    history = await service.get_messages(created.id, session_id="local")
     assert history.total == expected_msg_count
 
     # 7. Grounded resolution summary validation
     summary_res = await service.generate_resolution_summary(
         created.id,
+        session_id="local",
         analyst_notes=f"Validated scenario {spec.scenario_id} manually.",
     )
     assert summary_res.summary.source_ids
@@ -531,9 +537,10 @@ async def test_migo_f5201_cross_module_diversity_top6(
         ),
     )
     created = await service.create_incident(
-        IncidentCreateRequest(title=spec.title, description=spec.description)
+        IncidentCreateRequest(title=spec.title, description=spec.description),
+        session_id="local",
     )
     assert created.module == SAPModule.MM
-    analyzed = await service.analyze_incident(created.id)
+    analyzed = await service.analyze_incident(created.id, session_id="local")
     cited_modules = {c.module for c in analyzed.assistant_message.citations}
     assert {"FI", "MM"}.issubset(cited_modules)

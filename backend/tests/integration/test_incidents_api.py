@@ -18,6 +18,7 @@ from app.db.mongo import MongoManager
 from app.db.repositories.incident_repo import IncidentRepository
 from app.db.repositories.knowledge_repo import KnowledgeRepository
 from app.db.repositories.message_repo import MessageRepository
+from app.db.repositories.session_repo import SessionRepository
 from app.main import create_app
 from app.rag.chunking import chunk_pages
 from app.rag.embeddings import EmbeddingService
@@ -33,6 +34,7 @@ from app.schemas.incident import (
     RootCauseHypothesis,
 )
 from app.services.incident_service import IncidentService
+from app.services.session_service import SessionService
 
 
 class _FakeGeminiClient:
@@ -178,6 +180,11 @@ async def incident_env(
     app.state.incident_repo = inc_repo
     app.state.message_repo = msg_repo
     app.state.knowledge_repo = kb_repo
+    app.state.session_repo = SessionRepository(mongo_manager.database)
+    app.state.session_service = SessionService(
+        settings=settings,
+        repository=app.state.session_repo,
+    )
     app.state.vector_store = store
     app.state.incident_service = service
 

@@ -57,7 +57,7 @@ test('1. Dashboard health, metrics (5 docs / 95 chunks), Closed status, navigati
   const errors = attachErrorCollectors(page);
 
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('/');
+  await page.goto('/dashboard');
 
   // Safety disclaimer & live service health
   await expect(page.getByRole('note', { name: /safety disclaimer/i })).toContainText(
@@ -78,9 +78,10 @@ test('1. Dashboard health, metrics (5 docs / 95 chunks), Closed status, navigati
     await expect(breakdown.getByText(label, { exact: true })).toBeVisible();
   }
 
-  // Responsive checks across all 5 viewports on all 4 pages
+  // Responsive checks across all 5 viewports on all 5 pages
   const routes = [
-    { name: 'Dashboard', path: '/' },
+    { name: 'Homepage', path: '/' },
+    { name: 'Dashboard', path: '/dashboard' },
     { name: 'Incidents', path: '/incidents' },
     { name: 'AI Investigation', path: '/investigate' },
     { name: 'Knowledge Base', path: '/knowledge' },
@@ -97,7 +98,7 @@ test('1. Dashboard health, metrics (5 docs / 95 chunks), Closed status, navigati
 
   // Mobile navigation drawer opens & navigates on 390px
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/');
+  await page.goto('/dashboard');
   await page.getByRole('button', { name: 'Open navigation menu' }).click();
   await expect(page.getByRole('button', { name: 'Incidents', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Incidents', exact: true }).click();
@@ -117,7 +118,7 @@ test('1. Dashboard health, metrics (5 docs / 95 chunks), Closed status, navigati
 
   // Desktop navigation + browser back/forward
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto('/');
+  await page.goto('/dashboard');
   await page.getByRole('button', { name: 'Incidents', exact: true }).click();
   await expect(page).toHaveURL(/\/incidents$/);
 
@@ -445,4 +446,59 @@ test('5. Realistic unsupported SAPscript/SP01 query triggers insufficient-eviden
   expect(errors.pageErrors).toEqual([]);
   const unexpectedResponses = errors.badResponses.filter((r) => !r.startsWith('503 '));
   expect(unexpectedResponses).toEqual([]);
+});
+
+test('6. Public homepage renders all Option A sections, loads genuine screenshots, passes 5 viewports, and launches /dashboard', async ({
+  page,
+}) => {
+  const errors = attachErrorCollectors(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+
+  await expect(
+    page.getByRole('heading', { name: 'Resolve SAP Complexity With Intelligent Investigation.' }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'A Smarter Approach to SAP Support.' }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Intelligence Across the Investigation Workflow.' }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'From Incident to Evidence-Based Action.' }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'One Workspace. Complete Investigation Visibility.' }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Built Around Evidence. Designed for Control.' }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Bring More Intelligence to SAP Investigation.' }),
+  ).toBeVisible();
+
+  // Verify every screenshot image actually loaded (non-zero naturalWidth)
+  await page.waitForLoadState('networkidle');
+  const brokenImgs = await page.evaluate(() => {
+    return Array.from(document.querySelectorAll('img'))
+      .filter((img) => !img.complete || img.naturalWidth === 0)
+      .map((img) => img.getAttribute('src'));
+  });
+  expect(brokenImgs).toEqual([]);
+
+  // Responsive checks across all 5 viewports
+  for (const vp of VIEWPORTS) {
+    await page.setViewportSize({ width: vp.width, height: vp.height });
+    await checkNoHorizontalOverflow(page, `Public Homepage ${vp.name}`);
+  }
+
+  // Launch Demo Workspace CTA navigates cleanly to /dashboard
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.getByRole('button', { name: 'Launch Demo Workspace' }).first().click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(page.getByText('Welcome to OpsIQ')).toBeVisible();
+
+  expect(errors.pageErrors).toEqual([]);
+  expect(errors.consoleErrors).toEqual([]);
+  expect(errors.badResponses).toEqual([]);
 });

@@ -44,7 +44,12 @@ class IncidentService:
         self._messages = message_repo
         self._chain = investigation_chain
 
-    async def create_incident(self, payload: IncidentCreateRequest) -> IncidentResponse:
+    async def create_incident(
+        self,
+        payload: IncidentCreateRequest,
+        *,
+        session_id: str,
+    ) -> IncidentResponse:
         parsed = extract_sap_tokens(f"{payload.title}\n{payload.description}")
         resolved_module = payload.module or parsed.inferred_module or SAPModule.GENERAL
         incident_id = str(uuid.uuid4())
@@ -66,7 +71,7 @@ class IncidentService:
             "resolution_summary": None,
         }
         try:
-            created = await self._incidents.create(doc)
+            created = await self._incidents.create(doc, session_id=session_id)
         except PyMongoError as exc:
             raise AppError(
                 f"Failed to create incident in MongoDB: {type(exc).__name__}.",
@@ -79,6 +84,7 @@ class IncidentService:
     async def list_incidents(
         self,
         *,
+        session_id: str,
         incident_status: IncidentStatus | None = None,
         module: SAPModule | None = None,
         priority: IncidentPriority | None = None,
@@ -88,6 +94,7 @@ class IncidentService:
     ) -> IncidentListResponse:
         try:
             records, total = await self._incidents.list_incidents(
+                session_id=session_id,
                 status=incident_status.value if incident_status else None,
                 module=module.value if module else None,
                 priority=priority.value if priority else None,
@@ -97,7 +104,7 @@ class IncidentService:
             )
             items: list[IncidentResponse] = []
             for rec in records:
-                msg_count = await self._messages.count_by_incident(rec["id"])
+                msg_count = await self._messages.count_by_incident(rec["id"], session_id=session_id)
                 items.append(IncidentResponse(**rec, message_count=msg_count))
         except PyMongoError as exc:
             raise AppError(
@@ -108,10 +115,10 @@ class IncidentService:
 
         return IncidentListResponse(items=items, total=total, limit=limit, offset=offset)
 
-    async def get_incident(self, incident_id: str) -> IncidentResponse:
-        record = await self._get_or_404(incident_id)
+    async def get_incident(self, incident_id: str, *, session_id: str) -> IncidentResponse:
+        record = await self._get_or_404(incident_id, session_id=session_id)
         try:
-            msg_count = await self._messages.count_by_incident(incident_id)
+            msg_count = await self._messages.count_by_incident(incident_id, session_id=session_id)
         except PyMongoError as exc:
             raise AppError(
                 f"MongoDB is unavailable: {type(exc).__name__}.",
@@ -124,8 +131,10 @@ class IncidentService:
         self,
         incident_id: str,
         payload: IncidentUpdateRequest,
+        *,
+        session_id: str,
     ) -> IncidentResponse:
-        await self._get_or_404(incident_id)
+        await self._get_or_404(incident_id, session_id=session_id)
         fields: dict[str, Any] = {}
         if payload.title is not None:
             fields["title"] = payload.title.strip()
@@ -141,12 +150,16 @@ class IncidentService:
             fields["resolution_notes"] = payload.resolution_notes.strip()
 
         if not fields:
-            return await self.get_incident(incident_id)
+            return await self.get_incident(incident_id, session_id=session_id)
 
         try:
-            updated = await self._incidents.update_fields(incident_id, fields)
+            updated = await self._incidents.update_fields(
+                incident_id,
+                fields,
+                session_id=session_id,
+            )
             assert updated is not None
-            msg_count = await self._messages.count_by_incident(incident_id)
+            msg_count = await self._messages.count_by_incident(incident_id, session_id=session_id)
         except PyMongoError as exc:
             raise AppError(
                 f"Failed to update incident in MongoDB: {type(exc).__name__}.",
@@ -155,11 +168,19 @@ class IncidentService:
             ) from exc
         return IncidentResponse(**updated, message_count=msg_count)
 
-    async def delete_incident(self, incident_id: str) -> IncidentDeleteResponse:
-        record = await self._get_or_404(incident_id)
+    async def delete_incident(
+        self,
+        incident_id: str,
+        *,
+        session_id: str,
+    ) -> IncidentDeleteResponse:
+        record = await self._get_or_404(incident_id, session_id=session_id)
         try:
-            deleted_messages = await self._messages.delete_by_incident(incident_id)
-            await self._incidents.delete_by_id(incident_id)
+            deleted_messages = await self._messages.delete_by_incident(
+                incident_id,
+                session_id=session_id,
+            )
+            await self._incidents.delete_by_id(incident_id, session_id=session_id)
         except PyMongoError as exc:
             raise AppError(
                 f"Failed to delete incident from MongoDB: {type(exc).__name__}.",
@@ -178,13 +199,15 @@ class IncidentService:
         self,
         incident_id: str,
         *,
+        session_id: str,
         limit: int = 100,
         offset: int = 0,
     ) -> ConversationHistoryResponse:
-        await self._get_or_404(incident_id)
+        await self._get_or_404(incident_id, session_id=session_id)
         try:
             records, total = await self._messages.list_by_incident(
                 incident_id,
+                session_id=session_id,
                 limit=limit,
                 offset=offset,
             )
@@ -208,12 +231,13 @@ class IncidentService:
         self,
         incident_id: str,
         *,
+        session_id: str,
         analyst_mode: AnalystMode | None = None,
         module_override: SAPModule | None = None,
         top_k: int | None = None,
     ) -> InvestigationResultResponse:
         """Run grounded initial investigation and persist both user & assistant turns."""
-        record = await self._get_or_404(incident_id)
+        record = await self._get_or_404(incident_id, session_id=session_id)
         mode = analyst_mode or AnalystMode(record["analyst_mode"])
         stored_module = SAPModule(record["module"])
         incident_mod = None if stored_module == SAPModule.GENERAL else stored_module
@@ -234,6 +258,7 @@ class IncidentService:
 
         return await self._persist_turn(
             record=record,
+            session_id=session_id,
             user_content=(
                 f"Analyze incident ({mode.value}): {record['title']}\n\n{record['description']}"
             ),
@@ -245,18 +270,23 @@ class IncidentService:
         self,
         incident_id: str,
         *,
+        session_id: str,
         message: str,
         analyst_mode: AnalystMode | None = None,
         module_override: SAPModule | None = None,
         top_k: int | None = None,
     ) -> InvestigationResultResponse:
         """Process a follow-up analyst question grounded in KB + conversation history."""
-        record = await self._get_or_404(incident_id)
+        record = await self._get_or_404(incident_id, session_id=session_id)
         mode = analyst_mode or AnalystMode(record["analyst_mode"])
         stored_module = SAPModule(record["module"])
         incident_mod = None if stored_module == SAPModule.GENERAL else stored_module
 
-        history_records, _ = await self._messages.list_by_incident(incident_id, limit=50)
+        history_records, _ = await self._messages.list_by_incident(
+            incident_id,
+            session_id=session_id,
+            limit=50,
+        )
         result = await self._chain.investigate(
             title=record["title"],
             description=record["description"],
@@ -270,6 +300,7 @@ class IncidentService:
 
         return await self._persist_turn(
             record=record,
+            session_id=session_id,
             user_content=message.strip(),
             mode=mode,
             result=result,
@@ -279,11 +310,16 @@ class IncidentService:
         self,
         incident_id: str,
         *,
+        session_id: str,
         analyst_notes: str | None = None,
     ) -> ResolutionSummaryResponse:
         """Generate and persist a grounded ticket-ready resolution/handoff summary."""
-        record = await self._get_or_404(incident_id)
-        history_records, _ = await self._messages.list_by_incident(incident_id, limit=50)
+        record = await self._get_or_404(incident_id, session_id=session_id)
+        history_records, _ = await self._messages.list_by_incident(
+            incident_id,
+            session_id=session_id,
+            limit=50,
+        )
 
         summary_result = await self._chain.summarize(
             title=record["title"],
@@ -300,7 +336,7 @@ class IncidentService:
         if analyst_notes and analyst_notes.strip():
             update_fields["resolution_notes"] = analyst_notes.strip()
 
-        await self._incidents.update_fields(incident_id, update_fields)
+        await self._incidents.update_fields(incident_id, update_fields, session_id=session_id)
 
         return ResolutionSummaryResponse(
             incident_id=incident_id,
@@ -315,6 +351,7 @@ class IncidentService:
         self,
         *,
         record: dict[str, Any],
+        session_id: str,
         user_content: str,
         mode: AnalystMode,
         result: Any,
@@ -352,8 +389,8 @@ class IncidentService:
         }
 
         try:
-            saved_user = await self._messages.create(user_doc)
-            saved_assistant = await self._messages.create(assistant_doc)
+            saved_user = await self._messages.create(user_doc, session_id=session_id)
+            saved_assistant = await self._messages.create(assistant_doc, session_id=session_id)
 
             inc_updates: dict[str, Any] = {
                 "analyst_mode": mode.value,
@@ -375,9 +412,13 @@ class IncidentService:
             if record["module"] == SAPModule.GENERAL.value:
                 inc_updates["module"] = result.resolved_module.value
 
-            updated_inc = await self._incidents.update_fields(incident_id, inc_updates)
+            updated_inc = await self._incidents.update_fields(
+                incident_id,
+                inc_updates,
+                session_id=session_id,
+            )
             assert updated_inc is not None
-            msg_count = await self._messages.count_by_incident(incident_id)
+            msg_count = await self._messages.count_by_incident(incident_id, session_id=session_id)
         except PyMongoError as exc:
             raise AppError(
                 f"Failed to persist investigation turn in MongoDB: {type(exc).__name__}.",
@@ -391,9 +432,9 @@ class IncidentService:
             assistant_message=ConversationMessageResponse(**saved_assistant),
         )
 
-    async def _get_or_404(self, incident_id: str) -> dict[str, Any]:
+    async def _get_or_404(self, incident_id: str, *, session_id: str) -> dict[str, Any]:
         try:
-            record = await self._incidents.get_by_id(incident_id)
+            record = await self._incidents.get_by_id(incident_id, session_id=session_id)
         except PyMongoError as exc:
             raise AppError(
                 f"MongoDB is unavailable: {type(exc).__name__}.",

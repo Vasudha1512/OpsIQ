@@ -12,6 +12,19 @@ function jsonRes(body: unknown, status = 200) {
 function mockHealthyDashboardFetch(incidents: unknown[] = []) {
   return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
     const url = String(input);
+    if (url.includes('/api/v1/session')) {
+      return jsonRes({
+        active: false,
+        session_id: null,
+        csrf_token: null,
+        created_at: null,
+        last_seen_at: null,
+        expires_at: null,
+        seeded: false,
+        reused: false,
+        isolation_enabled: false,
+      });
+    }
     if (url.includes('/health/ready')) {
       return jsonRes({
         status: 'ready',
@@ -69,7 +82,7 @@ function mockHealthyDashboardFetch(incidents: unknown[] = []) {
 
 describe('OpsIQ App Shell, Navigation & Dashboard', () => {
   beforeEach(() => {
-    window.history.replaceState({}, '', '/');
+    window.history.replaceState({}, '', '/dashboard');
   });
 
   afterEach(() => {
@@ -80,11 +93,10 @@ describe('OpsIQ App Shell, Navigation & Dashboard', () => {
     mockHealthyDashboardFetch([]);
     render(<App />);
 
-    expect(screen.getByRole('note', { name: /safety disclaimer/i })).toHaveTextContent(
-      /no live SAP integration/i,
-    );
-
     await waitFor(() => {
+      expect(screen.getByRole('note', { name: /safety disclaimer/i })).toHaveTextContent(
+        /no live SAP integration/i,
+      );
       expect(screen.getByText('API Online')).toBeInTheDocument();
       expect(screen.getByText('DB Connected')).toBeInTheDocument();
       expect(screen.getByText('Gemini Configured')).toBeInTheDocument();
@@ -141,6 +153,12 @@ describe('OpsIQ App Shell, Navigation & Dashboard', () => {
     await waitFor(() => {
       expect(window.location.pathname).toBe('/knowledge');
       expect(screen.getByRole('heading', { name: 'Knowledge Base' })).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Dashboard' }));
+    await waitFor(() => {
+      expect(window.location.pathname).toBe('/dashboard');
+      expect(screen.getByText('Welcome to OpsIQ')).toBeInTheDocument();
     });
   });
 

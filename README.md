@@ -22,9 +22,9 @@ SAP support incidents frequently span multiple modules (for example, an `SD` bil
 
 ## Key Features
 
-- **Enterprise Dashboard (`/`):** Real-time backend, MongoDB, ChromaDB, and Gemini readiness indicators; live incident totals across all 5 statuses (`Open`, `Investigating`, `Escalated`, `Resolved`, `Closed`); knowledge-base document and chunk counts (`5` sample docs / `95` indexed chunks); recent incidents; and quick actions. Displays only actual backend data (no fabricated metrics or simulated trends).
+- **Enterprise Dashboard (`/`):** Real-time backend, MongoDB, ChromaDB, and Gemini readiness indicators; live incident totals across all 5 statuses (`Open`, `Investigating`, `Escalated`, `Resolved`, `Closed`); **SAP Module Distribution** and **Priority Distribution** charts; knowledge-base document and chunk counts (`5` sample docs / `95` indexed chunks) with **document-level module coverage** chips; recent incidents; and quick actions. Displays only actual backend data (no fabricated metrics or simulated trends, with explicit sampling disclosure if totals exceed `200`).
 - **Incident Management (`/incidents`, `/incidents/:id`):** Create, search, filter (status, module, priority), edit metadata/status, delete with confirmation (cascading to conversation messages), and inspect full persisted incident histories. Automatic SAP token extraction captures error codes, T-codes, ABAP dump names, and IDoc statuses on save.
-- **AI Investigation Workbench (`/investigate`, `/investigate/:id`):** Light-only, three-column enterprise workspace with investigation list, central conversational thread, and dedicated Evidence & Citations panel (collapsible drawers on mobile/tablet). Supports `Junior Guided` and `Senior Concise` modes, optional explicit module filtering, collapsible response sections (`Confirmed Facts`, `Possible Hypotheses`, `Recommended Investigation Steps`, `Knowledge Gaps`, `Escalation Notes`, `Guardrail Audit`), expandable ticket-ready resolution summaries with one-click copy, deterministic message ordering/deduplication, and stale-request protection.
+- **AI Investigation Workbench (`/investigate`, `/investigate/:id`):** Light-only, three-column enterprise workspace with investigation list, central conversational thread, and dedicated Evidence & Citations panel (collapsible drawers on mobile/tablet). Supports `Junior Guided` and `Senior Concise` modes, optional explicit module filtering, collapsible response sections (`Confirmed Facts`, `Possible Hypotheses`, `Recommended Investigation Steps`, `Knowledge Gaps`, `Escalation Notes`, `Guardrail Audit`), expandable ticket-ready resolution summaries with one-click copy, deterministic message ordering/deduplication, stale-request protection, and **MongoDB-backed history restoration across navigation and browser refresh** (restoring selected incident, follow-ups, citations, and resolution summaries).
 - **SAP Knowledge Base (`/knowledge`):** Upload and ingest PDF, Markdown, TXT, CSV, and JSON documents with validation and SHA-256 duplicate detection; list/filter registered documents; preview indexed ChromaDB chunks; reindex or delete consistently across MongoDB and ChromaDB; and run direct semantic + exact-match SAP search (no LLM call required).
 - **Evidence Citations & Grounded Resolution Summaries:** Every factual claim, hypothesis, and read-only step maps strictly to retrieved ChromaDB chunk IDs (`[S1]`, `[S2]`, ...). Generated resolution summaries distinguish confirmed facts from hypothesized root causes and strip invalid citations or unverified SAP Note mentions.
 
@@ -112,12 +112,13 @@ OpsIQ/
 │   │   └── uploads/                 # Gitignored uploaded document copies
 │   ├── scripts/
 │   │   ├── ingest_folder.py         # Bulk folder ingestion CLI
+│   │   ├── seed_demo_incidents.py   # Idempotent DEMO-SAMPLE incident seeder (educational)
 │   │   ├── run_retrieval_benchmark.py
 │   │   └── run_llm_evaluation.py
 │   └── tests/
 │       ├── fixtures/                # Golden retrieval (43) & LLM eval (34) datasets
 │       ├── integration/             # API, RAG, and 10-scenario E2E tests
-│       └── unit/                    # Parser, chunking, safety, diversity & metadata tests
+│       └── unit/                    # Parser, chunking, safety, diversity, metadata & seeder tests
 └── frontend/
     ├── package.json
     ├── playwright.config.ts
@@ -194,6 +195,21 @@ cd backend
 .\venv\Scripts\python.exe scripts\ingest_folder.py data\sample_runbooks --sample
 ```
 
+### 3a. Optional: Seed Educational Demo Incidents (`DEMO-SAMPLE`)
+To populate the Dashboard, Incident Console, and AI Investigation Workbench on a fresh local database with **15 educational demo incidents** across `MM`, `SD`, `FI`, `CO`, `INTEGRATION`, and `BASIS` (`DEMO-01` through `DEMO-15`, all tagged `environment_label="DEMO-SAMPLE"`): exactly **5 original titles** begin with `[Demo]`, while the other 5 original titles and **5 additional educational scenarios** (`DEMO-11`–`DEMO-15`) omit the prefix:
+
+```powershell
+cd backend
+# Retrieval-only demo incidents (0 Gemini calls)
+.\venv\Scripts\python.exe scripts\seed_demo_incidents.py
+
+# Optional: also run real grounded Gemini investigations on the 5 live-AI demo cases
+.\venv\Scripts\python.exe scripts\seed_demo_incidents.py --run-live-ai
+```
+
+> **Demo Data Notice:** All `15` `DEMO-SAMPLE` incidents are originally authored **educational examples**—they are **not** real SAP production incidents and never represent live SAP resolutions. The current verified local MongoDB workspace holds **15 incidents**, **16 messages**, and **5 KB document records** alongside **95 ChromaDB chunks**. Rerunning the script matches toggled `[Demo] ` title variants and skips already-existing `DEMO-SAMPLE` records without mutating them (and never modifies non-demo incidents). OpsIQ does **not** connect to or execute transactions in any live SAP system.
+> *(When `--run-live-ai` is omitted or fails for `DEMO-10`, the seeder keeps it honestly `open` instead of marking it `closed` without a persisted investigation. The 5 additional scenarios `DEMO-11`–`DEMO-15` start `open` with no fabricated conversations or resolution notes.)*
+
 ### 4. Install & Run Frontend
 In a second terminal:
 ```powershell
@@ -237,9 +253,9 @@ All metrics below are from the verified Phase 9.4 / 9.4.1 runs against the `95`-
 | Suite | Result |
 | :--- | :--- |
 | **Ruff (`app tests scripts`)** | **PASS** (`All checks passed!`) |
-| **Backend `pytest`** | **`104 passed`** (unit, integration, RAG, 10-scenario E2E harness, safety & metadata tests) |
+| **Backend `pytest`** | **`109 passed`** (unit, integration, RAG, 10-scenario E2E harness, safety, metadata & demo seeder tests) |
 | **Frontend `tsc -b --noEmit`** | **PASS** (`0` errors) |
-| **Frontend Vitest** | **`5` files / `18 passed`** |
+| **Frontend Vitest** | **`5` files / `20 passed`** |
 | **Frontend production build (`vite build`)** | **PASS** |
 | **Playwright E2E (`opsiq.spec.ts`)** | **`5 passed`** against isolated disposable DB + temp Chroma/uploads copy (`0` unexpected console/HTTP errors; verified at `1440×900`, `1280×800`, `768×1024`, `390×844`, `320×568`) |
 

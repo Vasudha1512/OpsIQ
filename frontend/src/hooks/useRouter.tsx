@@ -9,6 +9,7 @@ import {
 } from 'react';
 
 export type RouteMatch =
+  | { page: 'home' }
   | { page: 'dashboard' }
   | { page: 'incidents' }
   | { page: 'incident_detail'; incidentId: string }
@@ -18,7 +19,10 @@ export type RouteMatch =
 export function parseRoute(pathname: string): RouteMatch {
   const clean = pathname.replace(/\/+$/, '') || '/';
 
-  if (clean === '/' || clean === '/dashboard') {
+  if (clean === '/' || clean === '/home') {
+    return { page: 'home' };
+  }
+  if (clean === '/dashboard') {
     return { page: 'dashboard' };
   }
   if (clean === '/incidents') {
@@ -38,13 +42,15 @@ export function parseRoute(pathname: string): RouteMatch {
   if (clean === '/knowledge') {
     return { page: 'knowledge' };
   }
-  return { page: 'dashboard' };
+  return { page: 'home' };
 }
 
 interface RouterContextValue {
   pathname: string;
   route: RouteMatch;
   navigate: (to: string, options?: { replace?: boolean }) => void;
+  lastInvestigatedIncidentId: string | null;
+  setLastInvestigatedIncidentId: (id: string | null) => void;
 }
 
 const RouterContext = createContext<RouterContextValue | null>(null);
@@ -53,6 +59,11 @@ export function RouterProvider({ children }: { children: ReactNode }) {
   const [pathname, setPathname] = useState<string>(() =>
     typeof window !== 'undefined' ? window.location.pathname : '/',
   );
+  const [lastInvestigatedIncidentId, setLastInvestigatedIncidentId] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const parsed = parseRoute(window.location.pathname);
+    return parsed.page === 'investigate' && parsed.incidentId ? parsed.incidentId : null;
+  });
 
   useEffect(() => {
     const handlePopState = () => {
@@ -62,23 +73,38 @@ export function RouterProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
+  const route = useMemo(() => parseRoute(pathname), [pathname]);
+
+  useEffect(() => {
+    if (route.page === 'investigate' && route.incidentId) {
+      setLastInvestigatedIncidentId(route.incidentId);
+    }
+  }, [route]);
+
   const navigate = useCallback((to: string, options: { replace?: boolean } = {}) => {
     if (options.replace) {
       window.history.replaceState({}, '', to);
     } else {
       window.history.pushState({}, '', to);
     }
-    setPathname(window.location.pathname);
+    const nextPath = window.location.pathname;
+    const parsed = parseRoute(nextPath);
+    if (parsed.page === 'investigate' && parsed.incidentId) {
+      setLastInvestigatedIncidentId(parsed.incidentId);
+    }
+    setPathname(nextPath);
     window.scrollTo?.({ top: 0 });
   }, []);
 
   const value = useMemo<RouterContextValue>(
     () => ({
       pathname,
-      route: parseRoute(pathname),
+      route,
       navigate,
+      lastInvestigatedIncidentId,
+      setLastInvestigatedIncidentId,
     }),
-    [pathname, navigate],
+    [pathname, route, navigate, lastInvestigatedIncidentId],
   );
 
   return <RouterContext.Provider value={value}>{children}</RouterContext.Provider>;

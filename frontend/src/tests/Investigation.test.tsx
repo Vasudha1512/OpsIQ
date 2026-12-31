@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { App } from '../App';
 import { RouterProvider } from '../hooks/useRouter';
 import { InvestigationPage } from '../pages/InvestigationPage';
 
@@ -576,5 +577,129 @@ describe('AI Investigation Workbench', () => {
     // Expand compact Resolution Summary card
     fireEvent.click(screen.getByRole('button', { name: /Grounded Resolution \/ Handoff Summary/i }));
     expect(screen.getByText('Finding A')).toBeInTheDocument();
+  });
+
+  it('restores MongoDB conversation, follow-up, and summary after navigating away and back to /investigate', async () => {
+    window.history.replaceState({}, '', '/investigate/inc-mm-1');
+    const summaryObj = {
+      executive_summary: 'Persisted executive handoff summary.',
+      root_cause_status: 'Hypothesis pending MMBE confirmation.',
+      key_findings: ['Stock deficit in plant 1000.'],
+      actions_taken_or_recommended: ['Inspect MMBE.'],
+      next_steps: ['Confirm physical count.'],
+      source_ids: ['S1'],
+    };
+    const incWithHistory = {
+      ...INCIDENT,
+      status: 'investigating',
+      message_count: 3,
+      resolution_summary: summaryObj,
+    };
+    const historyPayload = {
+      incident_id: 'inc-mm-1',
+      items: [
+        { ...SUFFICIENT_RESULT.user_message, id: 'p-u1', content: 'Original persisted query.' },
+        { ...SUFFICIENT_RESULT.assistant_message, id: 'p-a1' },
+        {
+          ...SUFFICIENT_RESULT.user_message,
+          id: 'p-u2',
+          content: 'Persisted follow-up question.',
+          created_at: '2026-12-26T16:05:00Z',
+        },
+      ],
+      total: 3,
+      limit: 100,
+      offset: 0,
+    };
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith('/health/ready')) {
+        return jsonRes({
+          status: 'ready',
+          checks: {
+            mongodb: { status: 'connected', database: 'opsiq' },
+            rag: { status: 'ready', indexed_chunks: 95, chroma_collection: 'sap_knowledge_base', embedding_model: 'all-MiniLM-L6-v2' },
+            gemini: { status: 'configured', model: 'gemini-3.5-flash-lite' },
+          },
+        });
+      }
+      if (url.endsWith('/health')) {
+        return jsonRes({ status: 'ok', version: '0.1.0', environment: 'test' });
+      }
+      if (url.includes('/knowledge')) {
+        return jsonRes({ items: [], total: 0, limit: 200, offset: 0 });
+      }
+      if (url.includes('/incidents/inc-mm-1/messages')) {
+        return jsonRes(historyPayload);
+      }
+      if (url.includes('/incidents/inc-mm-1')) {
+        return jsonRes(incWithHistory);
+      }
+      return jsonRes({ items: [incWithHistory], total: 1, limit: 50, offset: 0 });
+    });
+
+    render(<App />);
+
+    // Direct /investigate/:id loads full history + follow-up + summary
+    await waitFor(() => {
+      expect(screen.getByText('Original persisted query.')).toBeInTheDocument();
+      expect(screen.getByText('Persisted follow-up question.')).toBeInTheDocument();
+      expect(screen.getByText('Persisted executive handoff summary.')).toBeInTheDocument();
+    });
+
+    // Navigate away to Dashboard (unmounts InvestigationPage)
+    fireEvent.click(screen.getByRole('button', { name: /^Dashboard$/ }));
+    await waitFor(() => {
+      expect(screen.getByText('Welcome to OpsIQ')).toBeInTheDocument();
+    });
+
+    // Return via sidebar "AI Investigation" (routes to bare /investigate)
+    fireEvent.click(screen.getByRole('button', { name: /^AI Investigation$/ }));
+
+    // Previously investigated incident & full MongoDB history are restored automatically
+    await waitFor(() => {
+      expect(window.location.pathname).toBe('/investigate/inc-mm-1');
+      expect(screen.getByText('Original persisted query.')).toBeInTheDocument();
+      expect(screen.getByText('Persisted follow-up question.')).toBeInTheDocument();
+      expect(screen.getByText('Persisted executive handoff summary.')).toBeInTheDocument();
+    });
+  });
+
+  it('auto-restores latest incident with MongoDB history on fresh bare /investigate load (refresh)', async () => {
+    window.history.replaceState({}, '', '/investigate');
+    const emptyInc = { ...INCIDENT, id: 'inc-empty', title: 'Empty open incident', message_count: 0 };
+    const histInc = { ...INCIDENT, id: 'inc-hist', title: 'Saved investigation', message_count: 2 };
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes('/incidents/inc-hist/messages')) {
+        return jsonRes({
+          incident_id: 'inc-hist',
+          items: [
+            { ...SUFFICIENT_RESULT.user_message, id: 'h-u1', incident_id: 'inc-hist', content: 'Reloaded turn from MongoDB.' },
+            { ...SUFFICIENT_RESULT.assistant_message, id: 'h-a1', incident_id: 'inc-hist' },
+          ],
+          total: 2,
+          limit: 100,
+          offset: 0,
+        });
+      }
+      if (url.includes('/incidents/inc-hist')) {
+        return jsonRes(histInc);
+      }
+      return jsonRes({ items: [emptyInc, histInc], total: 2, limit: 50, offset: 0 });
+    });
+
+    render(
+      <RouterProvider>
+        <InvestigationPage />
+      </RouterProvider>,
+    );
+
+    await waitFor(() => {
+      expect(window.location.pathname).toBe('/investigate/inc-hist');
+      expect(screen.getByText('Reloaded turn from MongoDB.')).toBeInTheDocument();
+    });
   });
 });

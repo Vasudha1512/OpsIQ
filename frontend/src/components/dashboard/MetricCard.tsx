@@ -59,11 +59,11 @@ export function MetricCard({
   if (layout === 'command') {
     return (
       <div
-        className={`ops-card relative overflow-hidden bg-gradient-to-br ${style.tint} p-3.5 transition-all hover:border-[#CBD5E1] hover:shadow-[0_4px_14px_rgba(23,43,77,0.07)]`}
+        className={`ops-card relative overflow-hidden bg-gradient-to-br ${style.tint} p-3 transition-all hover:border-[#CBD5E1] hover:shadow-[0_4px_14px_rgba(23,43,77,0.07)] sm:p-3.5`}
       >
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5 sm:gap-3">
           <div
-            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${style.icon}`}
+            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full sm:h-9 sm:w-9 ${style.icon}`}
           >
             {icon}
           </div>
@@ -75,7 +75,9 @@ export function MetricCard({
             ) : (
               <div className="text-[#172B4D]">{value}</div>
             )}
-            <p className="mt-1 truncate text-[11px] font-medium text-[#64748B]">{label}</p>
+            <p className="mt-1 text-[10.5px] leading-tight font-medium text-[#64748B] sm:text-[11px]">
+              {label}
+            </p>
           </div>
         </div>
         {helper ? (

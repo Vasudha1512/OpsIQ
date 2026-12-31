@@ -88,12 +88,12 @@ class _InMemoryIncidentRepo:
     def __init__(self, record: dict[str, Any]) -> None:
         self._records: dict[str, dict[str, Any]] = {record["id"]: dict(record)}
 
-    async def get_by_id(self, incident_id: str) -> dict[str, Any] | None:
+    async def get_by_id(self, incident_id: str, *, session_id: str) -> dict[str, Any] | None:
         rec = self._records.get(incident_id)
         return dict(rec) if rec else None
 
     async def update_fields(
-        self, incident_id: str, fields: dict[str, Any]
+        self, incident_id: str, fields: dict[str, Any], *, session_id: str
     ) -> dict[str, Any] | None:
         rec = self._records.get(incident_id)
         if rec is None:
@@ -107,19 +107,27 @@ class _InMemoryMessageRepo:
     def __init__(self) -> None:
         self._messages: list[dict[str, Any]] = []
 
-    async def create(self, doc: dict[str, Any]) -> dict[str, Any]:
-        saved = dict(doc)
+    async def create(self, doc: dict[str, Any], *, session_id: str) -> dict[str, Any]:
+        saved = {**doc, "session_id": session_id}
         self._messages.append(saved)
         return dict(saved)
 
     async def list_by_incident(
-        self, incident_id: str, *, limit: int = 100, offset: int = 0
+        self, incident_id: str, *, session_id: str, limit: int = 100, offset: int = 0
     ) -> tuple[list[dict[str, Any]], int]:
-        rows = [m for m in self._messages if m["incident_id"] == incident_id]
+        rows = [
+            m
+            for m in self._messages
+            if m["incident_id"] == incident_id and m.get("session_id") == session_id
+        ]
         return rows[offset : offset + limit], len(rows)
 
-    async def count_by_incident(self, incident_id: str) -> int:
-        return sum(1 for m in self._messages if m["incident_id"] == incident_id)
+    async def count_by_incident(self, incident_id: str, *, session_id: str) -> int:
+        return sum(
+            1
+            for m in self._messages
+            if m["incident_id"] == incident_id and m.get("session_id") == session_id
+        )
 
 
 def _incident_record(
@@ -184,7 +192,7 @@ async def test_service_does_not_force_inferred_module_as_hard_filter_on_analyze_
     )
 
     # 1. Analyze without module_override -> unfiltered retrieval, incident stays MM.
-    res = await service.analyze_incident("inc-1")
+    res = await service.analyze_incident("inc-1", session_id="local")
     assert retriever.calls[0]["module"] is None
     assert res.incident.module == SAPModule.MM
     assert res.assistant_message.evidence_status is not None
@@ -193,6 +201,7 @@ async def test_service_does_not_force_inferred_module_as_hard_filter_on_analyze_
     # 2. Follow-up without module_override -> remains unfiltered.
     await service.add_follow_up(
         "inc-1",
+        session_id="local",
         message="What should I check in OB52 for F5 201?",
     )
     assert retriever.calls[1]["module"] is None
@@ -200,6 +209,7 @@ async def test_service_does_not_force_inferred_module_as_hard_filter_on_analyze_
     # 3. Explicit module_override=MM on follow-up -> STRICT MM filter excludes FI hit.
     res_filtered = await service.add_follow_up(
         "inc-1",
+        session_id="local",
         message="Check MM only for F5 201.",
         module_override=SAPModule.MM,
     )
@@ -208,7 +218,7 @@ async def test_service_does_not_force_inferred_module_as_hard_filter_on_analyze_
     assert res_filtered.assistant_message.evidence_status.value == "insufficient"
 
     # 4. Explicit module_override=FI on analyze -> STRICT FI filter.
-    await service.analyze_incident("inc-1", module_override=SAPModule.FI)
+    await service.analyze_incident("inc-1", session_id="local", module_override=SAPModule.FI)
     assert retriever.calls[3]["module"] == SAPModule.FI
 
 
@@ -264,7 +274,7 @@ async def test_cross_module_scenarios_against_readonly_95_chunk_index():
             ),
         )
         # Inferred module is preserved for display, while retrieval spans modules.
-        result = await service.analyze_incident(rec["id"])
+        result = await service.analyze_incident(rec["id"], session_id="local")
         assert result.incident.module == SAPModule(stored_mod)
         assert result.assistant_message.evidence_status.value != "insufficient"
 

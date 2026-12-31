@@ -28,6 +28,8 @@ async def health_check(
             "live_sap_integration": False,
             "transaction_execution": False,
             "authentication_enabled": False,
+            "session_isolation_enabled": settings.demo_session_isolation_enabled,
+            "knowledge_public_writes_enabled": settings.knowledge_public_writes_enabled,
         },
     }
 
@@ -91,6 +93,8 @@ async def readiness_check(
             "live_sap_integration": False,
             "transaction_execution": False,
             "authentication_enabled": False,
+            "session_isolation_enabled": settings.demo_session_isolation_enabled,
+            "knowledge_public_writes_enabled": settings.knowledge_public_writes_enabled,
         },
         "checks": checks,
     }

@@ -1,0 +1,263 @@
+name: Validate Backend Docker Container
+
+# Build-only Linux validation workflow for OpsIQ backend production packaging.
+# - Never deploys, publishes, or pushes images to any registry.
+# - Never requires Gemini credentials or connects to MongoDB Atlas / local ops DB.
+# - Uses a disposable mongo:7 service container and a mocked AI test double.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "backend/Dockerfile"
+      - "backend/.dockerignore"
+      - "backend/requirements*.txt"
+      - "backend/app/**"
+      - "backend/data/sample_runbooks/**"
+      - "backend/scripts/build_static_chroma.py"
+      - ".github/workflows/validate-docker.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "backend/Dockerfile"
+      - "backend/.dockerignore"
+      - "backend/requirements*.txt"
+      - "backend/app/**"
+      - "backend/data/sample_runbooks/**"
+      - "backend/scripts/build_static_chroma.py"
+      - ".github/workflows/validate-docker.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  docker-validate:
+    name: Build & Validate Backend Container (512 MB Limit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build production backend Docker image (no registry push)
+        run: |
+          docker build \
+            --file backend/Dockerfile \
+            --tag opsiq-backend:ci-validate \
+            backend
+          docker image inspect opsiq-backend:ci-validate \
+            --format 'IMAGE_SIZE_BYTES={{.Size}}'
+
+      - name: Verify image hygiene, non-root user, and zero secrets/dev artifacts
+        run: |
+          docker run --rm --network=none opsiq-backend:ci-validate sh -c '
+            set -eu
+            UID_VAL=$(id -u)
+            echo "CONTAINER_UID=$UID_VAL"
+            test "$UID_VAL" -ne 0
+            test ! -e /app/.env
+            test ! -e /app/tests
+            test ! -e /app/venv
+            test -d /home/opsiq/.cache/chroma/onnx_models
+            test -d /app/data/chroma
+            echo "HYGIENE_AND_NON_ROOT=PASS"
+          '
+
+      - name: Verify offline ONNX loading and 95-chunk ChromaDB retrieval (--network=none)
+        run: |
+          docker run --rm --network=none --memory=512m --memory-swap=512m \
+            opsiq-backend:ci-validate python -c '
+          import socket
+          from pathlib import Path
+          from app.rag.embeddings import EmbeddingService
+          from app.rag.retriever import KnowledgeRetriever
+          from app.rag.vector_store import ChromaVectorStore
+
+          def blocked(*args, **kwargs):
+              raise RuntimeError("Network disabled for offline verification")
+
+          socket.create_connection = blocked
+          emb = EmbeddingService("all-MiniLM-L6-v2")
+          vec = emb.embed_query("MIGO M7 021 offline check")
+          assert len(vec) == 384
+
+          store = ChromaVectorStore(Path("/app/data/chroma"), "sap_knowledge_base")
+          total = store.count()
+          print(f"CHROMA_TOTAL={total}")
+          assert total == 95
+
+          retriever = KnowledgeRetriever(
+              vector_store=store,
+              embedding_service=emb,
+              default_top_k=6,
+              min_relevance_score=0.48,
+          )
+          for q, expected_mod in [
+              ("MIGO goods receipt fails with M7 021 deficit stock", "MM"),
+              ("ME 083 purchasing mandatory field missing", "MM"),
+              ("F5 201 posting period not open in OB52", "FI"),
+              ("VF 050 billing document cannot be released to accounting", "SD"),
+              ("IDoc status 51 error in WE02", "INTEGRATION"),
+          ]:
+              res = retriever.search(q, module=None, top_k=4)
+              assert not res.below_threshold and res.hits, f"No hits for {q}"
+              assert expected_mod in {h.module for h in res.hits}, f"Missing {expected_mod} for {q}"
+          print("OFFLINE_ONNX_AND_95_CHUNK_RETRIEVAL=PASS")
+          '
+
+      - name: Start isolated MongoDB 7 + FastAPI container (512 MB hard limit, PORT=8080)
+        run: |
+          set -eu
+          docker network create opsiq-ci-net
+          docker run -d \
+            --name opsiq-ci-mongo \
+            --network opsiq-ci-net \
+            mongo:7
+
+          for i in $(seq 1 30); do
+            if docker exec opsiq-ci-mongo mongosh --quiet --eval "db.adminCommand('ping').ok" | grep -q 1; then
+              echo "MONGO_READY=true"
+              break
+            fi
+            sleep 1
+          done
+
+          START_NS=$(date +%s%N)
+          docker run -d \
+            --name opsiq-ci-api \
+            --network opsiq-ci-net \
+            --memory=512m \
+            --memory-swap=512m \
+            -e APP_ENV=production \
+            -e PORT=8080 \
+            -e MONGODB_URI=mongodb://opsiq-ci-mongo:27017 \
+            -e MONGODB_DB_NAME=opsiq_ci_validate \
+            -e MONGODB_TIMEOUT_MS=8000 \
+            -e DEMO_SESSION_ISOLATION_ENABLED=true \
+            -e KNOWLEDGE_PUBLIC_WRITES_ENABLED=false \
+            -e SESSION_COOKIE_NAME=__Host-opsiq_session \
+            -e SESSION_COOKIE_SECURE=true \
+            -e SESSION_COOKIE_SAMESITE=none \
+            -e SESSION_ALLOWED_ORIGINS=https://ci-frontend.example \
+            -e CORS_ORIGINS=https://ci-frontend.example \
+            -e AI_QUOTA_ENABLED=true \
+            -p 127.0.0.1:8080:8080 \
+            opsiq-backend:ci-validate
+
+          for i in $(seq 1 60); do
+            if curl -sf http://127.0.0.1:8080/api/v1/health >/dev/null; then
+              END_NS=$(date +%s%N)
+              STARTUP_MS=$(( (END_NS - START_NS) / 1000000 ))
+              echo "STARTUP_MS=$STARTUP_MS"
+              break
+            fi
+            sleep 0.5
+          done
+
+      - name: Probe health, readiness, KB search, concurrent requests, and mocked AI import memory
+        run: |
+          set -eu
+          curl -sf http://127.0.0.1:8080/api/v1/health | python3 -m json.tool
+          READY=$(curl -sf http://127.0.0.1:8080/api/v1/health/ready)
+          echo "$READY" | python3 -c '
+          import json, sys
+          d = json.load(sys.stdin)
+          assert d["status"] == "ready", d
+          assert d["checks"]["rag"]["indexed_chunks"] == 95, d
+          assert d["checks"]["gemini"]["key_exposed"] is False, d
+          print("READINESS_OK=PASS")
+          '
+
+          SEARCH=$(curl -sf -X POST http://127.0.0.1:8080/api/v1/knowledge/search \
+            -H "Content-Type: application/json" \
+            -d '{"query":"MIGO goods receipt fails with M7 021 deficit stock","top_k":6}')
+          echo "$SEARCH" | python3 -c '
+          import json, sys
+          d = json.load(sys.stdin)
+          assert d["total_hits"] >= 1, d
+          print(f"KB_SEARCH_OK hits={d[\"total_hits\"]}")
+          '
+
+          # 10 concurrent lightweight /health requests
+          seq 1 10 | xargs -P 10 -I{} curl -sf -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8080/api/v1/health | sort | uniq -c
+
+          # Verify single Uvicorn worker inside container
+          docker exec opsiq-ci-api python -c '
+          import os, pathlib
+          cmdlines = []
+          for p in pathlib.Path("/proc").iterdir():
+              if p.name.isdigit():
+                  try:
+                      raw = (p / "cmdline").read_bytes().decode("utf-8", "ignore").replace("\x00", " ").strip()
+                      if "uvicorn" in raw:
+                          cmdlines.append(raw)
+                  except OSError:
+                      pass
+          print("UVICORN_PROCS=", len(cmdlines), cmdlines)
+          assert len(cmdlines) == 1, cmdlines
+          '
+
+          # NOTE: Controlled MOCKED AI investigation (does NOT call live Gemini API or consume quota).
+          # Imports langchain_google_genai to capture realistic Python memory footprint inside 512 MB.
+          docker exec opsiq-ci-api python -c '
+          import asyncio, langchain_google_genai
+          from pathlib import Path
+          from app.core.config import get_settings
+          from app.rag.embeddings import EmbeddingService
+          from app.rag.investigation_chain import InvestigationChain
+          from app.rag.retriever import KnowledgeRetriever
+          from app.rag.vector_store import ChromaVectorStore
+          from app.schemas.incident import AnalystMode, DocumentedFact, GroundedInvestigationOutput
+
+          class MockGemini:
+              model_name = "mocked-ci-double"
+              async def generate_structured(self, messages, schema):
+                  return GroundedInvestigationOutput(
+                      summary="Mocked CI investigation grounded in [S1].",
+                      documented_facts=[DocumentedFact(statement="M7 021 in MIGO [S1].", source_ids=["S1"])],
+                      supported_error_codes=["M7021"],
+                      supported_t_codes=["MIGO"],
+                  )
+
+          async def main():
+              s = get_settings()
+              emb = EmbeddingService(s.embedding_model_name)
+              store = ChromaVectorStore(Path("/app/data/chroma"), "sap_knowledge_base")
+              retriever = KnowledgeRetriever(
+                  vector_store=store,
+                  embedding_service=emb,
+                  default_top_k=6,
+                  min_relevance_score=0.48,
+              )
+              chain = InvestigationChain(retriever=retriever, gemini_client=MockGemini(), default_top_k=6)
+              res = await chain.investigate(
+                  title="MIGO M7 021 deficit stock",
+                  description="Goods issue fails with M7 021 in plant 1000.",
+                  explicit_module=None,
+                  analyst_mode=AnalystMode.JUNIOR_GUIDED,
+              )
+              assert res.citations and res.evidence_status.value in ("sufficient", "limited")
+              print("MOCKED_AI_INVESTIGATION_WITH_LANGCHAIN_GENAI_IMPORT=PASS")
+
+          asyncio.run(main())
+          '
+
+          # Record true Linux cgroup peak memory and OOM status
+          docker exec opsiq-ci-api sh -c '
+            if [ -f /sys/fs/cgroup/memory.peak ]; then
+              echo "CGROUP_V2_MEMORY_PEAK_BYTES=$(cat /sys/fs/cgroup/memory.peak)"
+            elif [ -f /sys/fs/cgroup/memory/memory.max_usage_in_bytes ]; then
+              echo "CGROUP_V1_MEMORY_MAX_BYTES=$(cat /sys/fs/cgroup/memory/memory.max_usage_in_bytes)"
+            fi
+          '
+          docker stats --no-stream --format 'DOCKER_STATS mem={{.MemUsage}} cpu={{.CPUPerc}}' opsiq-ci-api
+          docker inspect opsiq-ci-api --format 'OOM_KILLED={{.State.OOMKilled}} EXIT_CODE={{.State.ExitCode}}'
+
+      - name: Cleanup CI containers and network
+        if: always()
+        run: |
+          docker logs opsiq-ci-api || true
+          docker rm -f opsiq-ci-api opsiq-ci-mongo || true
+          docker network rm opsiq-ci-net || true

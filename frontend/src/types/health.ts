@@ -2,6 +2,8 @@ export interface SafetyCapabilities {
   live_sap_integration: boolean;
   transaction_execution: boolean;
   authentication_enabled: boolean;
+  session_isolation_enabled?: boolean;
+  knowledge_public_writes_enabled?: boolean;
 }
 
 export interface HealthResponse {

@@ -15,6 +15,7 @@ import {
   User,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { ApiClientError } from '../api/client';
 import {
   analyzeIncident,
   generateResolutionSummary,
@@ -74,9 +75,11 @@ function mergeConversationMessages(
 }
 
 export function InvestigationPage({ initialIncidentId }: { initialIncidentId?: string }) {
-  const { navigate } = useAppRouter();
+  const { navigate, lastInvestigatedIncidentId, setLastInvestigatedIncidentId } = useAppRouter();
   const [incidents, setIncidents] = useState<IncidentResponse[]>([]);
-  const [selectedId, setSelectedId] = useState<string>(initialIncidentId ?? '');
+  const [selectedId, setSelectedId] = useState<string>(
+    initialIncidentId ?? lastInvestigatedIncidentId ?? '',
+  );
   const [activeIncident, setActiveIncident] = useState<IncidentResponse | null>(null);
   const [messages, setMessages] = useState<ConversationMessageResponse[]>([]);
   const [totalMessages, setTotalMessages] = useState<number>(0);
@@ -105,10 +108,12 @@ export function InvestigationPage({ initialIncidentId }: { initialIncidentId?: s
   const [createOpen, setCreateOpen] = useState(false);
 
   const streamEndRef = useRef<HTMLDivElement | null>(null);
-  const selectedIdRef = useRef<string>(initialIncidentId ?? '');
+  const selectedIdRef = useRef<string>(initialIncidentId ?? lastInvestigatedIncidentId ?? '');
   const loadedIncidentIdRef = useRef<string | null>(null);
   const loadSeqRef = useRef<number>(0);
-  const lastLoadFailedRef = useRef<boolean>(false);
+  const [lastLoadFailed, setLastLoadFailed] = useState<boolean>(false);
+  const userClearedSelectionRef = useRef<boolean>(false);
+  const attemptedAutoRestoreRef = useRef<boolean>(false);
 
   const analyzing = analyzingIncidentId !== null && analyzingIncidentId === selectedId;
   const sendingFollowUp = sendingIncidentId !== null && sendingIncidentId === selectedId;
@@ -119,7 +124,27 @@ export function InvestigationPage({ initialIncidentId }: { initialIncidentId?: s
   }, [selectedId]);
 
   useEffect(() => {
-    setSelectedId(initialIncidentId ?? '');
+    if (initialIncidentId) {
+      userClearedSelectionRef.current = false;
+      setSelectedId(initialIncidentId);
+      setLastInvestigatedIncidentId(initialIncidentId);
+      return;
+    }
+    if (userClearedSelectionRef.current) {
+      setSelectedId('');
+      return;
+    }
+    // Restore the previously investigated incident from router memory when returning
+    // to bare /investigate (e.g. clicking sidebar "AI Investigation" after Dashboard).
+    if (lastInvestigatedIncidentId) {
+      setSelectedId(lastInvestigatedIncidentId);
+      navigate(`/investigate/${lastInvestigatedIncidentId}`, { replace: true });
+      return;
+    }
+    setSelectedId('');
+    // Intentionally depend only on initialIncidentId so manual dropdown switches never
+    // snap back when a component is mounted with a fixed initialIncidentId prop.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialIncidentId]);
 
   const assistantMessages = useMemo(
@@ -136,18 +161,39 @@ export function InvestigationPage({ initialIncidentId }: { initialIncidentId?: s
     return assistantMessages.length > 0 ? assistantMessages[assistantMessages.length - 1] : null;
   }, [assistantMessages, evidenceMessageId]);
 
-  const loadIncidentList = useCallback(async (signal?: AbortSignal) => {
-    setLoadingList(true);
-    try {
-      const res = await listIncidents({ limit: 50, offset: 0 }, signal);
-      setIncidents(res.items);
-    } catch (err) {
-      if (err instanceof DOMException && err.name === 'AbortError') return;
-      setError(err instanceof Error ? err.message : 'Unable to load incidents list.');
-    } finally {
-      setLoadingList(false);
-    }
-  }, []);
+  const loadIncidentList = useCallback(
+    async (signal?: AbortSignal) => {
+      setLoadingList(true);
+      try {
+        const res = await listIncidents({ limit: 50, offset: 0 }, signal);
+        setIncidents(res.items);
+        // On a fresh visit or hard browser refresh of bare /investigate (no URL :id and
+        // no in-memory selection), automatically restore the most recently updated incident
+        // that has persisted conversation history in MongoDB.
+        if (
+          !initialIncidentId &&
+          !lastInvestigatedIncidentId &&
+          !userClearedSelectionRef.current &&
+          !attemptedAutoRestoreRef.current
+        ) {
+          attemptedAutoRestoreRef.current = true;
+          const latestWithHistory = res.items.find((item) => item.message_count > 0);
+          if (latestWithHistory) {
+            selectedIdRef.current = latestWithHistory.id;
+            setSelectedId(latestWithHistory.id);
+            setLastInvestigatedIncidentId(latestWithHistory.id);
+            navigate(`/investigate/${latestWithHistory.id}`, { replace: true });
+          }
+        }
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        setError(err instanceof Error ? err.message : 'Unable to load incidents list.');
+      } finally {
+        setLoadingList(false);
+      }
+    },
+    [initialIncidentId, lastInvestigatedIncidentId, setLastInvestigatedIncidentId, navigate],
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -160,7 +206,7 @@ export function InvestigationPage({ initialIncidentId }: { initialIncidentId?: s
 
     if (!incidentId) {
       loadedIncidentIdRef.current = null;
-      lastLoadFailedRef.current = false;
+      setLastLoadFailed(false);
       setActiveIncident(null);
       setMessages([]);
       setTotalMessages(0);
@@ -183,7 +229,7 @@ export function InvestigationPage({ initialIncidentId }: { initialIncidentId?: s
 
     setLoadingIncident(true);
     setError(null);
-    lastLoadFailedRef.current = false;
+    setLastLoadFailed(false);
 
     try {
       const [inc, history] = await Promise.all([
@@ -208,7 +254,10 @@ export function InvestigationPage({ initialIncidentId }: { initialIncidentId?: s
       if (seq !== loadSeqRef.current || selectedIdRef.current !== incidentId) {
         return;
       }
-      lastLoadFailedRef.current = true;
+      setLastLoadFailed(true);
+      if (err instanceof ApiClientError && err.status === 404) {
+        setLastInvestigatedIncidentId(null);
+      }
       // Only clear conversation when loading a different incident failed; preserve existing
       // messages if a same-incident refresh encountered a transient error.
       if (isSwitchingIncident) {
@@ -222,7 +271,7 @@ export function InvestigationPage({ initialIncidentId }: { initialIncidentId?: s
         setLoadingIncident(false);
       }
     }
-  }, []);
+  }, [setLastInvestigatedIncidentId]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -231,6 +280,8 @@ export function InvestigationPage({ initialIncidentId }: { initialIncidentId?: s
   }, [selectedId, loadActiveIncident]);
 
   const handleSelectIncident = (id: string) => {
+    userClearedSelectionRef.current = !id;
+    setLastInvestigatedIncidentId(id || null);
     if (id !== selectedId) {
       selectedIdRef.current = id;
       setSelectedId(id);
@@ -424,7 +475,7 @@ export function InvestigationPage({ initialIncidentId }: { initialIncidentId?: s
         <ErrorBanner
           title="Investigation error"
           message={error}
-          onRetry={lastLoadFailedRef.current && selectedId ? handleRefreshConversation : undefined}
+          onRetry={lastLoadFailed && selectedId ? handleRefreshConversation : undefined}
           onDismiss={() => setError(null)}
         />
       ) : null}
@@ -691,7 +742,7 @@ export function InvestigationPage({ initialIncidentId }: { initialIncidentId?: s
                     onChange={(e) => setModuleOverride(e.target.value as SAPModule | '')}
                     className="ops-input mt-1 px-2.5 py-1.5 text-xs"
                   >
-                    <option value="">Use incident module</option>
+                    <option value="">All modules (cross-module)</option>
                     {SAP_MODULES.map((m) => (
                       <option key={m} value={m}>
                         {m}
@@ -731,17 +782,17 @@ export function InvestigationPage({ initialIncidentId }: { initialIncidentId?: s
                   <SearchCheck className="h-5 w-5" aria-hidden="true" />
                 </div>
                 <h2 className="mt-3 text-sm font-semibold text-[#172B4D]">
-                  {lastLoadFailedRef.current
+                  {lastLoadFailed
                     ? 'Unable to load this incident'
                     : 'Select or create an incident to investigate'}
                 </h2>
                 <p className="mt-1.5 text-xs leading-relaxed text-[#64748B]">
-                  {lastLoadFailedRef.current
+                  {lastLoadFailed
                     ? 'Retry loading the conversation history from MongoDB or pick another incident.'
                     : 'Choose an incident from the Investigation Workspace or start a new one. Every response cites retrieved ChromaDB chunks with strict verification.'}
                 </p>
                 <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-                  {lastLoadFailedRef.current && selectedId ? (
+                  {lastLoadFailed && selectedId ? (
                     <button
                       type="button"
                       onClick={handleRefreshConversation}
@@ -809,8 +860,8 @@ export function InvestigationPage({ initialIncidentId }: { initialIncidentId?: s
                     </h2>
                     <p className="mt-1 text-xs leading-relaxed text-[#64748B]">
                       Click <span className="font-semibold text-[#172B4D]">Run Grounded Analysis</span>{' '}
-                      to retrieve {activeIncident.module} sources and generate a structured,
-                      citation-verified troubleshooting plan.
+                      to retrieve relevant knowledge-base sources (cross-module unless filtered) and
+                      generate a structured, citation-verified troubleshooting plan.
                     </p>
                   </div>
                 ) : (

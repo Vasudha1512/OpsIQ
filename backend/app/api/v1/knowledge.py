@@ -4,7 +4,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile, status
 
-from app.api.deps import get_knowledge_service
+from app.api.deps import get_knowledge_service, require_knowledge_writes_allowed
 from app.schemas.knowledge import (
     KBChunkListResponse,
     KBDeleteResponse,
@@ -26,6 +26,7 @@ router = APIRouter(prefix="/knowledge", tags=["knowledge-base"])
     "/upload",
     response_model=KBDocumentResponse,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_knowledge_writes_allowed)],
     summary="Upload and ingest a SAP knowledge document",
 )
 async def upload_document(
@@ -128,6 +129,7 @@ async def preview_document_chunks(
 @router.post(
     "/{doc_id}/reindex",
     response_model=KBDocumentResponse,
+    dependencies=[Depends(require_knowledge_writes_allowed)],
     summary="Re-chunk and re-embed a stored document",
 )
 async def reindex_document(
@@ -141,6 +143,7 @@ async def reindex_document(
 @router.delete(
     "/{doc_id}",
     response_model=KBDeleteResponse,
+    dependencies=[Depends(require_knowledge_writes_allowed)],
     summary="Delete a document from ChromaDB and MongoDB",
 )
 async def delete_document(

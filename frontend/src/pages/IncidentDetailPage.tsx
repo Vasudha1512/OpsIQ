@@ -154,6 +154,10 @@ export function IncidentDetailPage({ incidentId }: { incidentId: string }) {
     );
   }
 
+  const assistantMessages = messages.filter((m) => m.role === 'assistant');
+  const latestAssistantId =
+    assistantMessages.length > 0 ? assistantMessages[assistantMessages.length - 1].id : null;
+
   return (
     <div className="space-y-6">
       <div className="ops-card p-5">
@@ -264,7 +268,12 @@ export function IncidentDetailPage({ incidentId }: { incidentId: string }) {
               <button
                 type="button"
                 onClick={() => void handleGenerateSummary()}
-                disabled={summarizing}
+                disabled={summarizing || messages.length === 0}
+                title={
+                  messages.length === 0
+                    ? 'Run an AI investigation first to generate a grounded summary'
+                    : undefined
+                }
                 className="ops-btn-secondary px-3 py-1.5 text-xs"
               >
                 <FileText className="h-3.5 w-3.5" aria-hidden="true" />
@@ -303,7 +312,11 @@ export function IncidentDetailPage({ incidentId }: { incidentId: string }) {
                       </p>
                     </div>
                   ) : (
-                    <InvestigationCard key={msg.id} message={msg} />
+                    <InvestigationCard
+                      key={msg.id}
+                      message={msg}
+                      isLatest={msg.id === latestAssistantId}
+                    />
                   ),
                 )}
               </div>

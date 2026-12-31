@@ -4,7 +4,12 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, status
 
-from app.api.deps import get_incident_service
+from app.api.deps import (
+    get_incident_service,
+    get_quota_service,
+    resolve_workspace_session_id,
+    resolve_workspace_session_id_csrf,
+)
 from app.schemas.incident import (
     ConversationHistoryResponse,
     FollowUpMessageRequest,
@@ -22,6 +27,7 @@ from app.schemas.incident import (
 )
 from app.schemas.knowledge import SAPModule
 from app.services.incident_service import IncidentService
+from app.services.quota_service import QuotaService
 
 router = APIRouter(prefix="/incidents", tags=["incidents"])
 
@@ -35,9 +41,10 @@ router = APIRouter(prefix="/incidents", tags=["incidents"])
 async def create_incident(
     payload: IncidentCreateRequest,
     service: Annotated[IncidentService, Depends(get_incident_service)],
+    session_id: Annotated[str, Depends(resolve_workspace_session_id_csrf)],
 ) -> IncidentResponse:
     """Create an incident record and extract initial SAP identifiers."""
-    return await service.create_incident(payload)
+    return await service.create_incident(payload, session_id=session_id)
 
 
 @router.get(
@@ -47,6 +54,7 @@ async def create_incident(
 )
 async def list_incidents(
     service: Annotated[IncidentService, Depends(get_incident_service)],
+    session_id: Annotated[str, Depends(resolve_workspace_session_id)],
     incident_status: Annotated[IncidentStatus | None, Query(alias="status")] = None,
     module: Annotated[SAPModule | None, Query()] = None,
     priority: Annotated[IncidentPriority | None, Query()] = None,
@@ -56,6 +64,7 @@ async def list_incidents(
 ) -> IncidentListResponse:
     """Return paginated incidents matching optional status/module/priority/search filters."""
     return await service.list_incidents(
+        session_id=session_id,
         incident_status=incident_status,
         module=module,
         priority=priority,
@@ -73,9 +82,10 @@ async def list_incidents(
 async def get_incident(
     incident_id: str,
     service: Annotated[IncidentService, Depends(get_incident_service)],
+    session_id: Annotated[str, Depends(resolve_workspace_session_id)],
 ) -> IncidentResponse:
     """Return details and message count for a single incident."""
-    return await service.get_incident(incident_id)
+    return await service.get_incident(incident_id, session_id=session_id)
 
 
 @router.patch(
@@ -87,9 +97,10 @@ async def update_incident(
     incident_id: str,
     payload: IncidentUpdateRequest,
     service: Annotated[IncidentService, Depends(get_incident_service)],
+    session_id: Annotated[str, Depends(resolve_workspace_session_id_csrf)],
 ) -> IncidentResponse:
     """Update incident status, priority, module, analyst mode, or resolution notes."""
-    return await service.update_incident(incident_id, payload)
+    return await service.update_incident(incident_id, payload, session_id=session_id)
 
 
 @router.delete(
@@ -100,9 +111,10 @@ async def update_incident(
 async def delete_incident(
     incident_id: str,
     service: Annotated[IncidentService, Depends(get_incident_service)],
+    session_id: Annotated[str, Depends(resolve_workspace_session_id_csrf)],
 ) -> IncidentDeleteResponse:
     """Safely delete an incident record and all associated conversation messages."""
-    return await service.delete_incident(incident_id)
+    return await service.delete_incident(incident_id, session_id=session_id)
 
 
 @router.post(
@@ -114,14 +126,30 @@ async def analyze_incident(
     incident_id: str,
     payload: IncidentAnalyzeRequest,
     service: Annotated[IncidentService, Depends(get_incident_service)],
+    session_id: Annotated[str, Depends(resolve_workspace_session_id_csrf)],
+    quota_service: Annotated[QuotaService | None, Depends(get_quota_service)],
 ) -> InvestigationResultResponse:
     """Execute: parse -> retrieve -> threshold check -> Gemini -> validate -> persist."""
-    return await service.analyze_incident(
-        incident_id,
-        analyst_mode=payload.analyst_mode,
-        module_override=payload.module_override,
-        top_k=payload.top_k,
-    )
+    await service.get_incident(incident_id, session_id=session_id)
+    reservation = await quota_service.reserve_ai_call(session_id) if quota_service else None
+    try:
+        result = await service.analyze_incident(
+            incident_id,
+            session_id=session_id,
+            analyst_mode=payload.analyst_mode,
+            module_override=payload.module_override,
+            top_k=payload.top_k,
+        )
+    except Exception:
+        if quota_service:
+            await quota_service.release_ai_call(reservation)
+        raise
+    if (
+        quota_service
+        and result.assistant_message.model_info.get("provider") == "none_insufficient_evidence"
+    ):
+        await quota_service.release_ai_call(reservation)
+    return result
 
 
 @router.post(
@@ -133,15 +161,31 @@ async def add_follow_up_message(
     incident_id: str,
     payload: FollowUpMessageRequest,
     service: Annotated[IncidentService, Depends(get_incident_service)],
+    session_id: Annotated[str, Depends(resolve_workspace_session_id_csrf)],
+    quota_service: Annotated[QuotaService | None, Depends(get_quota_service)],
 ) -> InvestigationResultResponse:
     """Run a grounded follow-up investigation turn with prior conversation history."""
-    return await service.add_follow_up(
-        incident_id,
-        message=payload.message,
-        analyst_mode=payload.analyst_mode,
-        module_override=payload.module_override,
-        top_k=payload.top_k,
-    )
+    await service.get_incident(incident_id, session_id=session_id)
+    reservation = await quota_service.reserve_ai_call(session_id) if quota_service else None
+    try:
+        result = await service.add_follow_up(
+            incident_id,
+            session_id=session_id,
+            message=payload.message,
+            analyst_mode=payload.analyst_mode,
+            module_override=payload.module_override,
+            top_k=payload.top_k,
+        )
+    except Exception:
+        if quota_service:
+            await quota_service.release_ai_call(reservation)
+        raise
+    if (
+        quota_service
+        and result.assistant_message.model_info.get("provider") == "none_insufficient_evidence"
+    ):
+        await quota_service.release_ai_call(reservation)
+    return result
 
 
 @router.get(
@@ -152,11 +196,17 @@ async def add_follow_up_message(
 async def get_conversation_history(
     incident_id: str,
     service: Annotated[IncidentService, Depends(get_incident_service)],
+    session_id: Annotated[str, Depends(resolve_workspace_session_id)],
     limit: Annotated[int, Query(ge=1, le=200)] = 100,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> ConversationHistoryResponse:
     """Return paginated conversation turns persisted for an incident."""
-    return await service.get_messages(incident_id, limit=limit, offset=offset)
+    return await service.get_messages(
+        incident_id,
+        session_id=session_id,
+        limit=limit,
+        offset=offset,
+    )
 
 
 @router.post(
@@ -168,9 +218,19 @@ async def generate_resolution_summary(
     incident_id: str,
     payload: ResolutionSummaryRequest,
     service: Annotated[IncidentService, Depends(get_incident_service)],
+    session_id: Annotated[str, Depends(resolve_workspace_session_id_csrf)],
+    quota_service: Annotated[QuotaService | None, Depends(get_quota_service)],
 ) -> ResolutionSummaryResponse:
     """Generate and persist a ticket-ready resolution summary grounded in real sources."""
-    return await service.generate_resolution_summary(
-        incident_id,
-        analyst_notes=payload.analyst_notes,
-    )
+    await service.get_incident(incident_id, session_id=session_id)
+    reservation = await quota_service.reserve_ai_call(session_id) if quota_service else None
+    try:
+        return await service.generate_resolution_summary(
+            incident_id,
+            session_id=session_id,
+            analyst_notes=payload.analyst_notes,
+        )
+    except Exception:
+        if quota_service:
+            await quota_service.release_ai_call(reservation)
+        raise

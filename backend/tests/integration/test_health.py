@@ -31,6 +31,8 @@ async def test_health_liveness_reports_safety_flags(async_client: AsyncClient) -
         "live_sap_integration": False,
         "transaction_execution": False,
         "authentication_enabled": False,
+        "session_isolation_enabled": False,
+        "knowledge_public_writes_enabled": False,
     }
 
 

@@ -4,7 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
@@ -64,10 +64,91 @@ class Settings(BaseSettings):
     upload_dir: str = "./data/uploads"
     max_upload_size_mb: int = Field(default=20, ge=1, le=100)
 
+    # Anonymous visitor sessions (Phase 10.6.2 foundation; isolation enabled in public demo)
+    demo_session_isolation_enabled: bool = False
+    knowledge_public_writes_enabled: bool = False
+    session_cookie_name: str = "opsiq_demo_session"
+    session_cookie_secure: bool = False
+    session_ttl_seconds: int = Field(default=86400, ge=300, le=604800)
+    session_cookie_samesite: Literal["lax", "strict", "none"] = "lax"
+    session_allowed_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+
+    # Anonymous AI usage quotas & session-start abuse protection (Phase 10.6.6)
+    # Enforced server-side ONLY when DEMO_SESSION_ISOLATION_ENABLED=True.
+    ai_quota_enabled: bool = True
+    ai_quota_window_seconds: int = Field(default=600, ge=10, le=86400)
+    ai_quota_max_per_window: int = Field(default=6, ge=1, le=500)
+    ai_quota_max_per_day: int = Field(default=20, ge=1, le=2000)
+    session_start_window_seconds: int = Field(default=600, ge=10, le=86400)
+    session_start_max_per_window: int = Field(default=20, ge=1, le=1000)
+
+    @field_validator("session_cookie_name")
+    @classmethod
+    def _validate_cookie_name(cls, value: str) -> str:
+        name = value.strip()
+        if not name or any(ch.isspace() or ch in ";,=()<>@:\\\"/[]?{}" for ch in name):
+            raise ValueError("SESSION_COOKIE_NAME must be a valid HTTP cookie token.")
+        return name
+
+    @model_validator(mode="after")
+    def _validate_session_and_cors_security(self) -> "Settings":
+        if "*" in self.cors_origin_list:
+            raise ValueError("CORS_ORIGINS cannot contain wildcard '*' when credentials are used.")
+        if "*" in self.session_allowed_origin_list:
+            raise ValueError("SESSION_ALLOWED_ORIGINS cannot contain wildcard '*'.")
+        if self.session_cookie_samesite == "none" and not self.session_cookie_secure:
+            raise ValueError("SESSION_COOKIE_SAMESITE='none' requires SESSION_COOKIE_SECURE=True.")
+        if self.session_cookie_name.startswith("__Host-") and not self.session_cookie_secure:
+            raise ValueError("__Host- session cookie prefix requires SESSION_COOKIE_SECURE=True.")
+        if (
+            self.app_env == "production"
+            and self.demo_session_isolation_enabled
+            and not self.session_cookie_secure
+        ):
+            raise ValueError(
+                "Production mode with DEMO_SESSION_ISOLATION_ENABLED=True requires "
+                "SESSION_COOKIE_SECURE=True."
+            )
+        if self.app_env == "production" and self.demo_session_isolation_enabled:
+            if not self.session_allowed_origin_list:
+                raise ValueError(
+                    "Production mode with DEMO_SESSION_ISOLATION_ENABLED=True requires "
+                    "explicit SESSION_ALLOWED_ORIGINS."
+                )
+            if not self.cors_origin_list:
+                raise ValueError(
+                    "Production mode with DEMO_SESSION_ISOLATION_ENABLED=True requires "
+                    "explicit CORS_ORIGINS."
+                )
+            if any(not o.startswith("https://") for o in self.session_allowed_origin_list):
+                raise ValueError(
+                    "Production SESSION_ALLOWED_ORIGINS must use https:// origins only."
+                )
+            if any(not o.startswith("https://") for o in self.cors_origin_list):
+                raise ValueError("Production CORS_ORIGINS must use https:// origins only.")
+        if self.ai_quota_max_per_window > self.ai_quota_max_per_day:
+            raise ValueError(
+                "AI_QUOTA_MAX_PER_WINDOW cannot exceed AI_QUOTA_MAX_PER_DAY."
+            )
+        return self
+
     @property
     def cors_origin_list(self) -> list[str]:
         """Return parsed, non-empty CORS origin URLs."""
-        return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+        return [
+            origin.strip().rstrip("/")
+            for origin in self.cors_origins.split(",")
+            if origin.strip()
+        ]
+
+    @property
+    def session_allowed_origin_list(self) -> list[str]:
+        """Return normalized allowed Origin header values for CSRF origin checks."""
+        return [
+            origin.strip().rstrip("/")
+            for origin in self.session_allowed_origins.split(",")
+            if origin.strip()
+        ]
 
     @property
     def is_gemini_configured(self) -> bool:

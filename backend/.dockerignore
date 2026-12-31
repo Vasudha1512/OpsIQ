@@ -1,0 +1,45 @@
+# Secrets & local environment files (NEVER include in Docker image)
+.env
+.env.*
+**/.env
+**/.env.*
+*.pem
+*.key
+*.pfx
+*.p12
+*credentials*.json
+*service-account*.json
+
+# Virtual environments & caches
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Local runtime data & uploads (Chroma is rebuilt reproducibly inside Docker)
+data/chroma/*
+data/uploads/*
+
+# Tests, tooling & non-runtime scripts
+tests/
+requirements-dev.txt
+pyproject.toml
+scripts/ingest_folder.py
+scripts/run_llm_evaluation.py
+scripts/run_retrieval_benchmark.py
+scripts/seed_demo_incidents.py
+scripts/snapshot_demo_templates.py
+scripts/tag_legacy_local_records.py
+
+# Logs, OS & IDE files
+*.log
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

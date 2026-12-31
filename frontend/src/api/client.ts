@@ -3,6 +3,27 @@ import type { ApiErrorEnvelope } from '../types/common';
 const DEFAULT_API_BASE_URL = '/api/v1';
 const DEFAULT_TIMEOUT_MS = 20_000;
 export const AI_REQUEST_TIMEOUT_MS = 65_000;
+export const SESSION_START_TIMEOUT_MS = 45_000;
+
+// Strictly in-memory CSRF token and 401 recovery callback.
+// Never persisted to localStorage, sessionStorage, cookies, or console logs.
+let inMemoryCsrfToken: string | null = null;
+let unauthorizedHandler: ((error: ApiClientError) => void) | null = null;
+
+export function setCsrfToken(token: string | null): void {
+  const normalized = token?.trim();
+  inMemoryCsrfToken = normalized ? normalized : null;
+}
+
+export function getCsrfToken(): string | null {
+  return inMemoryCsrfToken;
+}
+
+export function setUnauthorizedHandler(
+  handler: ((error: ApiClientError) => void) | null,
+): void {
+  unauthorizedHandler = handler;
+}
 
 export function getApiBaseUrl(): string {
   const configured = import.meta.env.VITE_API_BASE_URL?.trim();
@@ -33,6 +54,8 @@ export interface RequestOptions {
   allowStatuses?: number[];
   signal?: AbortSignal;
   timeoutMs?: number;
+  skipCsrf?: boolean;
+  skipUnauthorizedHandler?: boolean;
 }
 
 export function buildQueryString(
@@ -101,6 +124,11 @@ async function apiRequest<T>(
   }, timeoutMs);
 
   const headers: Record<string, string> = { Accept: 'application/json' };
+  const isStateChanging = method === 'POST' || method === 'PATCH' || method === 'DELETE';
+  if (isStateChanging && !options.skipCsrf && inMemoryCsrfToken) {
+    headers['X-CSRF-Token'] = inMemoryCsrfToken;
+  }
+
   let requestBody: BodyInit | undefined;
 
   if (options.formData) {
@@ -115,6 +143,7 @@ async function apiRequest<T>(
       method,
       headers,
       body: requestBody,
+      credentials: 'include',
       signal: controller.signal,
     });
 
@@ -126,7 +155,15 @@ async function apiRequest<T>(
 
     if (!isAllowed) {
       const { message, code, details } = extractErrorInfo(body, response.status);
-      throw new ApiClientError(message, response.status, { code, details, payload: body });
+      const apiError = new ApiClientError(message, response.status, {
+        code,
+        details,
+        payload: body,
+      });
+      if (response.status === 401 && !options.skipUnauthorizedHandler) {
+        unauthorizedHandler?.(apiError);
+      }
+      throw apiError;
     }
 
     return body as T;

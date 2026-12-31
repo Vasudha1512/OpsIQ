@@ -152,6 +152,11 @@ export function KnowledgeBasePage({ healthState }: KnowledgeBasePageProps) {
     }
   };
 
+  const capabilities = healthState?.health?.capabilities;
+  const writesDisabled =
+    capabilities?.session_isolation_enabled === true &&
+    capabilities?.knowledge_public_writes_enabled === false;
+
   const ragCheck = healthState?.readiness?.checks.rag;
   const indexedChunksValue =
     ragCheck?.indexed_chunks !== undefined && ragCheck?.indexed_chunks !== null
@@ -181,7 +186,13 @@ export function KnowledgeBasePage({ healthState }: KnowledgeBasePageProps) {
             <button
               type="button"
               onClick={() => setUploadOpen(true)}
-              className="ops-btn-primary px-3.5 py-2 text-xs"
+              disabled={writesDisabled}
+              title={
+                writesDisabled
+                  ? 'Knowledge base uploads are disabled in public demo mode'
+                  : 'Upload a SAP knowledge document'
+              }
+              className="ops-btn-primary px-3.5 py-2 text-xs disabled:cursor-not-allowed disabled:opacity-55"
             >
               <Upload className="h-3.5 w-3.5" aria-hidden="true" />
               Upload Document
@@ -251,6 +262,17 @@ export function KnowledgeBasePage({ healthState }: KnowledgeBasePageProps) {
           </button>
         ))}
       </div>
+
+      {writesDisabled ? (
+        <div
+          role="note"
+          className="rounded-xl border border-blue-200/80 bg-blue-50/70 px-4 py-2.5 text-xs text-[#17365D]"
+        >
+          Public demo mode: the SAP Knowledge Base is <span className="font-semibold">read-only</span>.
+          Search, document details, and chunk previews are enabled; uploads, reindexing, and
+          deletions are disabled.
+        </div>
+      ) : null}
 
       {notice ? <SuccessBanner message={notice} onDismiss={() => setNotice(null)} /> : null}
       {error ? (
@@ -461,10 +483,14 @@ export function KnowledgeBasePage({ healthState }: KnowledgeBasePageProps) {
                               <button
                                 type="button"
                                 onClick={() => void handleReindex(doc)}
-                                disabled={reindexingId === doc.id}
+                                disabled={writesDisabled || reindexingId === doc.id}
                                 aria-label={`Reindex ${doc.title}`}
-                                title="Reindex document"
-                                className="ops-btn-secondary px-2 py-1.5 text-[11px]"
+                                title={
+                                  writesDisabled
+                                    ? 'Disabled in public demo mode'
+                                    : 'Reindex document'
+                                }
+                                className="ops-btn-secondary px-2 py-1.5 text-[11px] disabled:cursor-not-allowed disabled:opacity-50"
                               >
                                 <RefreshCw
                                   className={`h-3.5 w-3.5 ${reindexingId === doc.id ? 'animate-spin' : ''}`}
@@ -474,9 +500,14 @@ export function KnowledgeBasePage({ healthState }: KnowledgeBasePageProps) {
                               <button
                                 type="button"
                                 onClick={() => setDeleteTarget(doc)}
+                                disabled={writesDisabled}
                                 aria-label={`Delete ${doc.title}`}
-                                title="Delete document"
-                                className="rounded-lg border border-transparent p-1.5 text-[#64748B] transition-colors hover:border-red-200 hover:bg-red-50 hover:text-[#DC2626]"
+                                title={
+                                  writesDisabled
+                                    ? 'Disabled in public demo mode'
+                                    : 'Delete document'
+                                }
+                                className="rounded-lg border border-transparent p-1.5 text-[#64748B] transition-colors hover:border-red-200 hover:bg-red-50 hover:text-[#DC2626] disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:border-transparent disabled:hover:bg-transparent disabled:hover:text-[#64748B]"
                               >
                                 <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                               </button>

@@ -37,8 +37,31 @@ interface DashboardSummary {
   escalatedIncidents: number;
   closedIncidents: number;
   recentIncidents: IncidentResponse[];
+  moduleCounts: Array<{ module: string; count: number }>;
+  priorityCounts: Array<{ key: 'critical' | 'high' | 'medium' | 'low'; label: string; count: number; bar: string; dot: string }>;
+  distributionSampleSize: number;
   kbDocCount: number;
+  kbModuleCounts: Array<{ module: string; count: number }>;
 }
+
+const PRIORITY_META = [
+  { key: 'critical', label: 'Critical', bar: 'bg-[#DC2626]', dot: 'bg-[#DC2626]' },
+  { key: 'high', label: 'High', bar: 'bg-[#D97706]', dot: 'bg-[#D97706]' },
+  { key: 'medium', label: 'Medium', bar: 'bg-[#2563EB]', dot: 'bg-[#2563EB]' },
+  { key: 'low', label: 'Low', bar: 'bg-slate-400', dot: 'bg-slate-400' },
+] as const;
+
+const MODULE_DISPLAY_ORDER = [
+  'MM',
+  'SD',
+  'FI',
+  'CO',
+  'INTEGRATION',
+  'BASIS',
+  'ABAP',
+  'PP',
+  'GENERAL',
+] as const;
 
 const STATUS_DONUT_SEGMENTS = [
   {
@@ -200,25 +223,87 @@ export function DashboardPage({ healthState }: { healthState: HealthState }) {
     setLoading(true);
     setError(null);
     try {
-      const [recentRes, openRes, invRes, resRes, escRes, closedRes, kbRes] = await Promise.all([
-        listIncidents({ limit: 5, offset: 0 }, signal),
-        listIncidents({ status: 'open', limit: 1 }, signal),
-        listIncidents({ status: 'investigating', limit: 1 }, signal),
-        listIncidents({ status: 'resolved', limit: 1 }, signal),
-        listIncidents({ status: 'escalated', limit: 1 }, signal),
-        listIncidents({ status: 'closed', limit: 1 }, signal),
-        listDocuments({ limit: 1 }, signal),
+      const [allIncRes, kbRes] = await Promise.all([
+        listIncidents({ limit: 200, offset: 0 }, signal),
+        listDocuments({ limit: 200 }, signal),
       ]);
 
+      let openIncidents = 0;
+      let investigatingIncidents = 0;
+      let resolvedIncidents = 0;
+      let escalatedIncidents = 0;
+      let closedIncidents = 0;
+
+      if (allIncRes.total <= allIncRes.items.length) {
+        for (const inc of allIncRes.items) {
+          if (inc.status === 'open') openIncidents += 1;
+          else if (inc.status === 'investigating') investigatingIncidents += 1;
+          else if (inc.status === 'resolved') resolvedIncidents += 1;
+          else if (inc.status === 'escalated') escalatedIncidents += 1;
+          else if (inc.status === 'closed') closedIncidents += 1;
+        }
+      } else {
+        const [openRes, invRes, resRes, escRes, closedRes] = await Promise.all([
+          listIncidents({ status: 'open', limit: 1 }, signal),
+          listIncidents({ status: 'investigating', limit: 1 }, signal),
+          listIncidents({ status: 'resolved', limit: 1 }, signal),
+          listIncidents({ status: 'escalated', limit: 1 }, signal),
+          listIncidents({ status: 'closed', limit: 1 }, signal),
+        ]);
+        openIncidents = openRes.total;
+        investigatingIncidents = invRes.total;
+        resolvedIncidents = resRes.total;
+        escalatedIncidents = escRes.total;
+        closedIncidents = closedRes.total;
+      }
+
+      const modMap = new Map<string, number>();
+      const prioMap = new Map<string, number>([
+        ['critical', 0],
+        ['high', 0],
+        ['medium', 0],
+        ['low', 0],
+      ]);
+      for (const inc of allIncRes.items) {
+        modMap.set(inc.module, (modMap.get(inc.module) ?? 0) + 1);
+        prioMap.set(inc.priority, (prioMap.get(inc.priority) ?? 0) + 1);
+      }
+      const moduleCounts = Array.from(modMap.entries())
+        .map(([module, count]) => ({ module, count }))
+        .sort((a, b) => {
+          if (b.count !== a.count) return b.count - a.count;
+          const ia = MODULE_DISPLAY_ORDER.indexOf(a.module as (typeof MODULE_DISPLAY_ORDER)[number]);
+          const ib = MODULE_DISPLAY_ORDER.indexOf(b.module as (typeof MODULE_DISPLAY_ORDER)[number]);
+          return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+        });
+
+      const kbModMap = new Map<string, number>();
+      for (const doc of kbRes.items) {
+        kbModMap.set(doc.module, (kbModMap.get(doc.module) ?? 0) + 1);
+      }
+      const kbModuleCounts = Array.from(kbModMap.entries())
+        .map(([module, count]) => ({ module, count }))
+        .sort((a, b) => b.count - a.count || a.module.localeCompare(b.module));
+
       setSummary({
-        totalIncidents: recentRes.total,
-        openIncidents: openRes.total,
-        investigatingIncidents: invRes.total,
-        resolvedIncidents: resRes.total,
-        escalatedIncidents: escRes.total,
-        closedIncidents: closedRes.total,
-        recentIncidents: recentRes.items,
+        totalIncidents: allIncRes.total,
+        openIncidents,
+        investigatingIncidents,
+        resolvedIncidents,
+        escalatedIncidents,
+        closedIncidents,
+        recentIncidents: allIncRes.items.slice(0, 5),
+        moduleCounts,
+        priorityCounts: PRIORITY_META.map((m) => ({
+          key: m.key,
+          label: m.label,
+          count: prioMap.get(m.key) ?? 0,
+          bar: m.bar,
+          dot: m.dot,
+        })),
+        distributionSampleSize: allIncRes.items.length,
         kbDocCount: kbRes.total,
+        kbModuleCounts,
       });
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') {
@@ -484,17 +569,16 @@ export function DashboardPage({ healthState }: { healthState: HealthState }) {
               <table className="min-w-full divide-y divide-[#E2E8F0] text-left text-xs">
                 <thead className="bg-[#F8FAFC] text-[10px] font-semibold tracking-wider text-[#64748B] uppercase">
                   <tr>
-                    <th className="px-4 py-2.5">Incident</th>
-                    <th className="px-3 py-2.5">Module</th>
-                    <th className="px-3 py-2.5">Status</th>
-                    <th className="px-3 py-2.5">Priority</th>
-                    <th className="px-4 py-2.5 text-right">Updated</th>
+                    <th className="px-3.5 py-2.5 xl:px-4">Incident</th>
+                    <th className="px-2 py-2.5">Module</th>
+                    <th className="px-2 py-2.5">Status</th>
+                    <th className="px-3 py-2.5 text-right xl:px-4">Priority</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#F1F5F9]">
                   {summary.recentIncidents.map((inc) => (
                     <tr key={inc.id} className="transition-colors hover:bg-[#F8FAFC]">
-                      <td className="max-w-[180px] px-4 py-3">
+                      <td className="max-w-[155px] px-3.5 py-2.5 xl:max-w-[165px] xl:px-4 2xl:max-w-[240px]">
                         <button
                           type="button"
                           onClick={() => navigate(`/incidents/${inc.id}`)}
@@ -503,18 +587,18 @@ export function DashboardPage({ healthState }: { healthState: HealthState }) {
                         >
                           {inc.title}
                         </button>
+                        <p className="mt-0.5 truncate text-[10px] text-[#64748B]">
+                          Updated {formatDateTime(inc.updated_at)}
+                        </p>
                       </td>
-                      <td className="whitespace-nowrap px-3 py-3">
+                      <td className="whitespace-nowrap px-2 py-2.5">
                         <ModuleBadge module={inc.module} />
                       </td>
-                      <td className="whitespace-nowrap px-3 py-3">
+                      <td className="whitespace-nowrap px-2 py-2.5">
                         <IncidentStatusBadge status={inc.status} />
                       </td>
-                      <td className="whitespace-nowrap px-3 py-3">
+                      <td className="whitespace-nowrap px-3 py-2.5 text-right xl:px-4">
                         <PriorityBadge priority={inc.priority} />
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-right text-[10px] text-[#64748B]">
-                        {formatDateTime(inc.updated_at)}
                       </td>
                     </tr>
                   ))}
@@ -609,6 +693,144 @@ export function DashboardPage({ healthState }: { healthState: HealthState }) {
         </div>
       </section>
 
+      {/* Analytics Row: SAP Module Distribution + Priority Distribution (Real Backend Data) */}
+      <section className="grid gap-4 lg:grid-cols-2">
+        <div
+          role="region"
+          aria-labelledby="module-distribution-heading"
+          className="ops-card flex flex-col p-5"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h2 id="module-distribution-heading" className="text-sm font-semibold text-[#172B4D]">
+                SAP Module Distribution
+              </h2>
+              <p className="mt-0.5 text-[11px] text-[#64748B]">
+                Live incident counts grouped by classified module
+              </p>
+            </div>
+            <span className="tabular-nums shrink-0 rounded-full bg-[#F1F5F9] px-2 py-0.5 text-[10px] font-semibold text-[#17365D]">
+              {summary ? `${summary.moduleCounts.length} active` : '—'}
+            </span>
+          </div>
+
+          {summary && summary.moduleCounts.length > 0 ? (
+            <ul className="mt-4 space-y-2.5">
+              {summary.moduleCounts.map((item) => {
+                const maxCount = Math.max(...summary.moduleCounts.map((m) => m.count), 1);
+                const widthPct = Math.round((item.count / maxCount) * 100);
+                const sharePct =
+                  summary.distributionSampleSize > 0
+                    ? Math.round((item.count / summary.distributionSampleSize) * 100)
+                    : 0;
+                return (
+                  <li key={item.module} className="space-y-1">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <ModuleBadge module={item.module} />
+                      <span className="tabular-nums text-[11px] text-[#475569]">
+                        <span className="font-semibold text-[#172B4D]">{item.count}</span>{' '}
+                        <span className="text-[#64748B]">({sharePct}%)</span>
+                      </span>
+                    </div>
+                    <div
+                      className="h-2 w-full overflow-hidden rounded-full bg-[#F1F5F9]"
+                      title={`${item.module}: ${item.count} incident(s) (${sharePct}%)`}
+                    >
+                      <div
+                        className="h-full rounded-full bg-[#17365D] transition-all duration-300"
+                        style={{ width: `${widthPct}%` }}
+                      />
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : loading ? (
+            <p className="py-6 text-center text-xs text-[#64748B]">Loading module distribution…</p>
+          ) : (
+            <p className="py-6 text-center text-xs text-[#64748B]">
+              No incident module data yet.
+            </p>
+          )}
+          {summary && summary.totalIncidents > summary.distributionSampleSize ? (
+            <p className="mt-3 text-[10px] text-[#64748B]">
+              Showing distribution across the latest {summary.distributionSampleSize} of{' '}
+              {summary.totalIncidents} incidents.
+            </p>
+          ) : null}
+        </div>
+
+        <div
+          role="region"
+          aria-labelledby="priority-distribution-heading"
+          className="ops-card flex flex-col p-5"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h2 id="priority-distribution-heading" className="text-sm font-semibold text-[#172B4D]">
+                Priority Distribution
+              </h2>
+              <p className="mt-0.5 text-[11px] text-[#64748B]">
+                Live incident counts across severity tiers
+              </p>
+            </div>
+            <span className="tabular-nums shrink-0 rounded-full bg-[#F1F5F9] px-2 py-0.5 text-[10px] font-semibold text-[#17365D]">
+              {summary ? `${summary.distributionSampleSize} incidents` : '—'}
+            </span>
+          </div>
+
+          {summary && summary.distributionSampleSize > 0 ? (
+            <ul className="mt-4 space-y-3">
+              {summary.priorityCounts.map((item) => {
+                const maxCount = Math.max(...summary.priorityCounts.map((p) => p.count), 1);
+                const widthPct = item.count > 0 ? Math.round((item.count / maxCount) * 100) : 0;
+                const sharePct = Math.round((item.count / summary.distributionSampleSize) * 100);
+                return (
+                  <li key={item.key} className="space-y-1">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="flex items-center gap-2 font-medium text-[#334155]">
+                        <span
+                          className={`h-2.5 w-2.5 shrink-0 rounded-full ${item.dot}`}
+                          aria-hidden="true"
+                        />
+                        {item.label}
+                      </span>
+                      <span className="tabular-nums text-[11px] text-[#475569]">
+                        <span className="font-semibold text-[#172B4D]">{item.count}</span>{' '}
+                        <span className="text-[#64748B]">({sharePct}%)</span>
+                      </span>
+                    </div>
+                    <div
+                      className="h-2.5 w-full overflow-hidden rounded-full bg-[#F1F5F9]"
+                      title={`${item.label}: ${item.count} incident(s) (${sharePct}%)`}
+                    >
+                      <div
+                        className={`h-full rounded-full transition-all duration-300 ${item.bar}`}
+                        style={{ width: `${widthPct}%` }}
+                      />
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : loading ? (
+            <p className="py-6 text-center text-xs text-[#64748B]">
+              Loading priority distribution…
+            </p>
+          ) : (
+            <p className="py-6 text-center text-xs text-[#64748B]">
+              No incident priority data yet.
+            </p>
+          )}
+          {summary && summary.totalIncidents > summary.distributionSampleSize ? (
+            <p className="mt-3 text-[10px] text-[#64748B]">
+              Showing distribution across the latest {summary.distributionSampleSize} of{' '}
+              {summary.totalIncidents} incidents.
+            </p>
+          ) : null}
+        </div>
+      </section>
+
       {/* Bottom Row: Unified Backend Service Health + Compact Knowledge Base Overview */}
       <section aria-label="Backend connectivity status" className="ops-card p-5">
         <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
@@ -658,7 +880,7 @@ export function DashboardPage({ healthState }: { healthState: HealthState }) {
             }
             meta={
               readiness
-                ? `${readiness.checks.rag.chroma_collection} · ${readiness.checks.rag.indexed_chunks ?? 0} chunks`
+                ? `${readiness.checks.rag.indexed_chunks ?? 0} chunks · ${readiness.checks.rag.chroma_collection}`
                 : 'all-MiniLM-L6-v2'
             }
             tone={ragTone}
@@ -681,46 +903,70 @@ export function DashboardPage({ healthState }: { healthState: HealthState }) {
       </section>
 
       {/* Knowledge Base Overview Strip (preserves section cleanly) */}
-      <section className="ops-card flex flex-col gap-4 px-5 py-4 md:flex-row md:items-center md:justify-between">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-[#0D9488] ring-1 ring-inset ring-teal-200/70">
-            <BookOpen className="h-5 w-5" aria-hidden="true" />
+      <section className="ops-card space-y-3 px-5 py-4">
+        <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-[#0D9488] ring-1 ring-inset ring-teal-200/70">
+              <BookOpen className="h-5 w-5" aria-hidden="true" />
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-sm font-semibold text-[#172B4D]">Knowledge Base Overview</h2>
+              <p className="truncate font-mono text-[11px] text-[#64748B]">
+                Embedding model: {readiness?.checks.rag.embedding_model ?? 'all-MiniLM-L6-v2'} ·
+                Persistent ChromaDB index
+              </p>
+            </div>
           </div>
-          <div className="min-w-0">
-            <h2 className="text-sm font-semibold text-[#172B4D]">Knowledge Base Overview</h2>
-            <p className="truncate font-mono text-[11px] text-[#64748B]">
-              Embedding model: {readiness?.checks.rag.embedding_model ?? 'all-MiniLM-L6-v2'} ·
-              Persistent ChromaDB index
-            </p>
+
+          <div className="flex flex-wrap items-center gap-3 sm:gap-4 xl:shrink-0 xl:flex-nowrap">
+            <div className="flex items-center gap-2 whitespace-nowrap">
+              <span className="text-[11px] font-medium text-[#64748B]">KB Documents</span>
+              <span className="tabular-nums rounded-lg bg-[#F1F5F9] px-2.5 py-1 text-base font-bold text-[#172B4D]">
+                {summary ? summary.kbDocCount : loading ? '…' : '—'}
+              </span>
+            </div>
+            <div className="flex items-center gap-2 whitespace-nowrap">
+              <span className="text-[11px] font-medium text-[#64748B]">Indexed Chunks</span>
+              <span className="tabular-nums rounded-lg bg-teal-50 px-2.5 py-1 text-base font-bold text-[#0F766E]">
+                {indexedChunks !== undefined && indexedChunks !== null
+                  ? indexedChunks
+                  : healthState.loading
+                    ? '…'
+                    : '—'}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate('/knowledge')}
+              className="ops-btn-secondary shrink-0 whitespace-nowrap px-3.5 py-2 text-xs"
+            >
+              Manage Knowledge Base
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-4 sm:gap-6">
-          <div className="flex items-center gap-2.5">
-            <span className="text-[11px] font-medium text-[#64748B]">KB Documents</span>
-            <span className="tabular-nums rounded-lg bg-[#F1F5F9] px-2.5 py-1 text-base font-bold text-[#172B4D]">
-              {summary ? summary.kbDocCount : loading ? '…' : '—'}
+        {summary && summary.kbModuleCounts.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-2 border-t border-[#E2E8F0] pt-3">
+            <span className="text-[11px] font-medium text-[#64748B]">
+              Document-level module coverage:
+            </span>
+            {summary.kbModuleCounts.map((item) => (
+              <span
+                key={item.module}
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#F8FAFC] px-2 py-0.5 text-[11px] ring-1 ring-inset ring-[#E2E8F0]"
+              >
+                <ModuleBadge module={item.module} />
+                <span className="tabular-nums font-semibold text-[#172B4D]">
+                  {item.count} {item.count === 1 ? 'doc' : 'docs'}
+                </span>
+              </span>
+            ))}
+            <span className="text-[10px] text-[#64748B]">
+              (Individual CSV records may carry additional per-row module tags in ChromaDB)
             </span>
           </div>
-          <div className="flex items-center gap-2.5">
-            <span className="text-[11px] font-medium text-[#64748B]">Indexed Chunks</span>
-            <span className="tabular-nums rounded-lg bg-teal-50 px-2.5 py-1 text-base font-bold text-[#0F766E]">
-              {indexedChunks !== undefined && indexedChunks !== null
-                ? indexedChunks
-                : healthState.loading
-                  ? '…'
-                  : '—'}
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => navigate('/knowledge')}
-            className="ops-btn-secondary shrink-0 px-3.5 py-2 text-xs"
-          >
-            Manage Knowledge Base
-            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
-        </div>
+        ) : null}
       </section>
 
       <IncidentFormModal

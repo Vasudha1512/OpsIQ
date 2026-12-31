@@ -1,6 +1,7 @@
 import {
   AlertCircle,
   BookOpen,
+  Home,
   LayoutDashboard,
   Menu,
   SearchCheck,
@@ -22,7 +23,7 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   {
     label: 'Dashboard',
-    path: '/',
+    path: '/dashboard',
     match: (r) => r.page === 'dashboard',
     icon: <LayoutDashboard className="h-4 w-4" aria-hidden="true" />,
   },
@@ -132,6 +133,7 @@ export function AppShell({ healthState, children }: AppShellProps) {
           <button
             type="button"
             onClick={() => handleNavClick('/')}
+            title="Return to OpsIQ public homepage"
             className="flex items-center gap-3 text-left focus-visible:outline-white"
           >
             <OpsIQLogoMark />
@@ -190,6 +192,14 @@ export function AppShell({ healthState, children }: AppShellProps) {
 
         {/* Footer workspace posture */}
         <div className="border-t border-white/10 bg-[#102845]/55 px-5 py-4 text-[11px] text-slate-300">
+          <button
+            type="button"
+            onClick={() => handleNavClick('/')}
+            className="mb-3 inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-medium text-slate-200 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-white"
+          >
+            <Home className="h-3.5 w-3.5 text-[#5EEAD4]" aria-hidden="true" />
+            Public Homepage
+          </button>
           <div className="flex items-center gap-2 font-medium text-white">
             <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#5EEAD4]" aria-hidden="true" />
             <span>SAP Support Copilot</span>
