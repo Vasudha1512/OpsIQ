@@ -70,10 +70,16 @@ jobs:
           docker run --rm --network=none --memory=512m --memory-swap=512m \
             opsiq-backend:ci-validate python -c '
           import socket
+          import tokenizers
           from pathlib import Path
           from app.rag.embeddings import EmbeddingService
           from app.rag.retriever import KnowledgeRetriever
           from app.rag.vector_store import ChromaVectorStore
+
+          print(f"TOKENIZERS_VERSION={tokenizers.__version__}")
+          assert int(tokenizers.__version__.split(".")[0]) < 1
+          assert hasattr(tokenizers.Tokenizer, "enable_truncation")
+          assert hasattr(tokenizers.Tokenizer, "enable_padding")
 
           def blocked(*args, **kwargs):
               raise RuntimeError("Network disabled for offline verification")

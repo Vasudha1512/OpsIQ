@@ -34,7 +34,8 @@ WORKDIR /app
 
 # Install runtime Python dependencies only (no dev/test tools)
 COPY requirements.txt requirements-rag.txt requirements-ai.txt ./
-RUN pip install -r requirements.txt -r requirements-rag.txt -r requirements-ai.txt
+RUN pip install -r requirements.txt -r requirements-rag.txt -r requirements-ai.txt \
+    && python -c "import tokenizers; v = tokenizers.__version__; assert int(v.split('.')[0]) < 1 and hasattr(tokenizers.Tokenizer, 'enable_truncation') and hasattr(tokenizers.Tokenizer, 'enable_padding'), f'Incompatible tokenizers {v}'; print('TOKENIZERS_OK=', v)"
 
 # Copy only required backend source code and approved tracked sample runbooks
 COPY app ./app
