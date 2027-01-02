@@ -182,8 +182,9 @@ jobs:
           echo "$SEARCH" | python3 -c '
           import json, sys
           d = json.load(sys.stdin)
-          assert d["total_hits"] >= 1, d
-          print(f"KB_SEARCH_OK hits={d[\"total_hits\"]}")
+          hits = d["total_hits"]
+          assert hits >= 1, d
+          print(f"KB_SEARCH_OK hits={hits}")
           '
 
           # 10 concurrent lightweight /health requests
